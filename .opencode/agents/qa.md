@@ -358,7 +358,7 @@ Install identity and coexistence are always in scope, regardless of focus:
 ```
 ./target/debug/carpenter build .sandbox/bin                       # materialize the bin dir (build scaffolding is harmless)
 cp target/debug/carpenter .sandbox/bin/carpenter_validate
-.sandbox/bin/carpenter_validate self install --bin-dir .sandbox/bin
+.sandbox/bin/carpenter_validate self install --bin-dir .sandbox/bin   # same inode: no-op success, not Text file busy
 .sandbox/bin/carpenter_validate self register
 ./target/debug/carpenter self list --bin-dir .sandbox/bin         # union, keyed by tag
 .sandbox/bin/carpenter_validate self remove carpenter-validate --bin-dir .sandbox/bin   # guard leg: no --yes ⇒ Conflict
@@ -375,12 +375,22 @@ fails with `ValidationError`. Read the tag off `self list` and pass that.
 
 Alternatively `cp target/debug/carpenter .sandbox/carpenter_validate` works
 without creating `.sandbox/bin` first — the tag comes from the file's stem,
-not its directory.
+not its directory. That outside-the-bin-dir copy is a real install
+(`already_present:false` the first time).
+
+Installing a binary over itself (the matrix's `cp` into `.sandbox/bin`, then
+`self install --bin-dir .sandbox/bin`) is a no-op success when source and dest
+are the same file (same inode — path strings are not enough; macOS
+`current_exe` is `/private/var/...` while `--bin-dir` may be the `/var`
+symlink), not `Text file busy` / `StoreError`. `already_present` is whether
+that dest existed before the call (true after the `cp`). A different inode at
+the dest path still copies and reports `already_present:true`.
 
 Assert: the list union shows every tag (binaries ∪ skills ∪ data dirs); skills
 coexist per app across tags; removing tag A leaves tag B's binary/skill/data
-intact; `self install` reports `already_present:false` then `true` on
-reinstall; a data-dir-only tag (one `self list` already surfaces, if present)
+intact; an in-place `self install` succeeds with `already_present:true` (not a
+raw OS error); a re-install from a different path copies and reports
+`already_present:true`; a data-dir-only tag (one `self list` already surfaces, if present)
 is both listed and removable without `--purge-config` (`removed:true`,
 `bin:null`, data dir kept). Snapshot/restore per the hygiene section.
 
