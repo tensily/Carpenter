@@ -13,6 +13,11 @@ path = "src/main.rs"
 # drift tests below skip (their regenerated surfaces differ under the dev view
 # of `app::cli`). See adr/016.
 dev = []
+# Signal-only feature mirroring carpenter's `tui`. `cargo test --workspace
+# --features tui` unifies carpenter's `tui` into this crate's `app::cli()`, so
+# the release-manual freshness check must skip — howto stays unchanged until
+# the ship PR (adr/028). `cargo xtask gen-howto` links carpenter without `tui`.
+tui = []
 
 [dependencies]
 carpenter = { path = ".." }
