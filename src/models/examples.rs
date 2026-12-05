@@ -7,8 +7,8 @@
 //! co-located prose.
 
 use crate::models::{
-    build, config, course, goal, issue, lesson, link, note, plan, progress, quiz, register, skip,
-    venv, Data,
+    build, config, course, goal, installs, issue, lesson, link, note, plan, progress, quiz,
+    register, skip, venv, Data,
 };
 
 /// A generated spec-table entry keyed to a `docs/specs/` file.
@@ -44,6 +44,7 @@ pub fn all() -> Vec<SpecEntry> {
         register_output_entry(),
         build_output_entry(),
         link_output_entry(),
+        installs_output_entry(),
     ]
 }
 
@@ -69,6 +70,7 @@ pub fn envelope_examples() -> Vec<(&'static str, Data)> {
         register::examples::rows(),
         build::examples::rows(),
         link::examples::rows(),
+        installs::examples::rows(),
     ] {
         for (cmd, _input, _note, data) in rows {
             out.push((cmd, data));
@@ -78,19 +80,32 @@ pub fn envelope_examples() -> Vec<(&'static str, Data)> {
 }
 
 /// Build a 3-column output-contract table from `(cmd, input, note, data)` rows;
-/// the `data` cell is the serialized variant + the authored note.
+/// the `data` cell is the serialized variant + the authored note. Generated
+/// cells are pipe-escaped (`\|`) so a `|` in a cmd/input/JSON value stays one
+/// GFM cell; authored notes escape their own pipes (see
+/// `lesson::examples::rows`).
 fn output_table(rows: Vec<(&'static str, &'static str, &'static str, Data)>) -> String {
     let mut table = String::from("| cmd | input | `data` (ok) |\n|-----|-------|-------------|\n");
     for (cmd, input, note, data) in rows {
-        let json = serde_json::to_string(&data).unwrap_or_default();
+        let json = escape_pipes(&serde_json::to_string(&data).unwrap_or_default());
         let cell = if note.is_empty() {
             format!("`{json}`")
         } else {
             format!("`{json}` — {note}")
         };
-        table.push_str(&format!("| `{cmd}` | {input} | {cell} |\n"));
+        table.push_str(&format!(
+            "| `{}` | {} | {cell} |\n",
+            escape_pipes(cmd),
+            escape_pipes(input)
+        ));
     }
     table.trim_end().to_string()
+}
+
+/// Escape GFM table-cell pipes so a value containing `|` renders as a literal
+/// pipe instead of splitting the row.
+fn escape_pipes(s: &str) -> String {
+    s.replace('|', "\\|")
 }
 
 /// The `howto` success-payload example (shared by its spec entry + the envelope smoke).
@@ -300,6 +315,13 @@ fn link_output_entry() -> SpecEntry {
     SpecEntry {
         file: "17-link.md",
         markdown: output_table(link::examples::rows()),
+    }
+}
+
+fn installs_output_entry() -> SpecEntry {
+    SpecEntry {
+        file: "24-self.md",
+        markdown: output_table(installs::examples::rows()),
     }
 }
 

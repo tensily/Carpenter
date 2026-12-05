@@ -201,14 +201,14 @@ fn opencode_root() -> Result<PathBuf, CarpenterError> {
 /// repo's `.opencode/skills/carpenter/SKILL.md`. Idempotent; re-run to refresh.
 /// Mirrors release `register`'s skill write; the permission auto-allow is
 /// intentionally NOT merged here (it would dirty the tracked `opencode.json` —
-/// the dev-validate agent already carries `skill: allow`, and a globally
+/// the QA agent already carries `skill: allow`, and a globally
 /// `register`-ed carpenter skill covers the `carpenter` name for other agents).
 pub fn register_local() -> Result<Data, CarpenterError> {
     let root = opencode_root()?;
     let skill_dir = root.join("skills").join(skill::NAME);
     std::fs::create_dir_all(&skill_dir).map_err(store::io_to_store)?;
     let skill_path = skill_dir.join("SKILL.md");
-    let content = skill::render()?;
+    let content = skill::render(skill::NAME)?;
     store::atomic_write(&skill_path, content.as_bytes())?;
     Ok(Data::Register {
         app: String::from("opencode"),

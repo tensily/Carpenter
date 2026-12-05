@@ -6,16 +6,13 @@ use std::path::{Path, PathBuf};
 
 use crate::core::error::CarpenterError;
 
-/// Resolved runtime paths: the workspace `root`, the app `config_dir`, and the
-/// user `home` dir.
+/// Resolved runtime paths: the workspace `root` and the app `config_dir`.
 #[derive(Debug, Clone)]
 pub struct Paths {
     /// Workspace root (from `--root`, else cwd).
     pub root: PathBuf,
     /// App config directory (`~/.config/carpenter`).
     pub config_dir: Option<PathBuf>,
-    /// User home dir (`~` — claude-code's `~/.claude` anchor).
-    pub home: Option<PathBuf>,
 }
 
 impl Paths {
@@ -47,12 +44,16 @@ impl Paths {
             .ok_or_else(|| CarpenterError::StoreError("config dir has no parent".into()))
     }
 
-    /// The user home dir, or `StoreError` if none could be resolved (claude-code
-    /// skill integration has no anchor without it).
-    pub fn home_dir(&self) -> Result<&Path, CarpenterError> {
-        self.home
-            .as_deref()
-            .ok_or_else(|| CarpenterError::StoreError("no home directory resolved".into()))
+    /// The bin dir a meta-command targets: the `--bin-dir` flag, else the
+    /// config `bin_dir`, else the built-in default. The one home of the
+    /// flag-overrides-config policy — shared by `self install`, `self
+    /// upgrade`, `self list`, and removal discovery (`core::installs`).
+    pub fn resolve_bin_dir(&self, bin_dir: Option<&str>) -> PathBuf {
+        let cfg = self
+            .config_file()
+            .map(|p| crate::core::config::load_from(&p))
+            .unwrap_or_default();
+        bin_dir.map(PathBuf::from).unwrap_or(cfg.bin_dir)
     }
 
     /// A course directory.
@@ -69,14 +70,58 @@ pub fn resolve_root(root: Option<&Path>) -> PathBuf {
     }
 }
 
-/// The carpenter app config directory (`~/.config/carpenter` on Linux).
+/// The carpenter app config directory (`~/.config/carpenter` on Linux), named
+/// for the install ([`install_name`]) — a branch-tagged binary gets its own
+/// dir, so two installs never share state (adr/027).
 pub fn config_dir() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("carpenter"))
+    dirs::config_dir().map(|d| d.join(install_name()))
 }
 
-/// The user home directory (`~` — claude-code's `~/.claude` anchor).
-pub fn home_dir() -> Option<PathBuf> {
-    dirs::home_dir()
+/// The install identity: a kebab-case tag every surface of an install derives
+/// from — config dir, skill name/dir, opencode permission key. Resolution
+/// order: `CARPENTER_INSTALL_NAME` (tests pin it; a user can too), else the
+/// running binary's file stem (a branch install `carpenter_ivan_topic` tags
+/// itself automatically). The stock `carpenter` stem maps to itself, so plain
+/// installs resolve exactly the pre-adr/027 paths (adr/027).
+pub fn install_name() -> String {
+    let override_name = std::env::var("CARPENTER_INSTALL_NAME")
+        .ok()
+        .filter(|s| !s.is_empty());
+    let stem = override_name.or_else(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+    });
+    install_name_from(stem.as_deref())
+}
+
+/// Pure core of [`install_name`]: sanitize a binary stem into the install tag.
+/// The ` (deleted)` suffix (kernel artifact of upgrade's in-place replace —
+/// see [`strip_deleted`]) is stripped; [`slugify`] does the kebab
+/// collapse (`_` → `-`, so the underscored command names map onto the kebab
+/// identity that agent-app skill names require); a missing or unsanitizable
+/// stem falls back to `carpenter`.
+pub fn install_name_from(stem: Option<&str>) -> String {
+    const DEFAULT: &str = "carpenter";
+    let stem = stem.unwrap_or(DEFAULT);
+    slugify(strip_deleted(stem)).unwrap_or_else(|_| DEFAULT.to_string())
+}
+
+/// Strip Linux's `" (deleted)"` suffix. The kernel appends it to
+/// `/proc/self/exe` when the running binary's file has been replaced in place
+/// — which happens during `upgrade` (it copies the new binary over its own
+/// path). Without this the derived tag reads `…carpenter (deleted)`.
+pub fn strip_deleted(s: &str) -> &str {
+    s.strip_suffix(" (deleted)").unwrap_or(s)
+}
+
+/// The binary file name for an install tag (adr/027): every tagged install
+/// swaps `-` for `_` so the command reads `carpenter_nightly` /
+/// `carpenter_ivan_topic` (the skill/data identity stays kebab — agent-app
+/// skill names forbid `_`). The stock `carpenter` has no `-`, so it maps to
+/// itself.
+pub fn binary_file_name(name: &str) -> String {
+    name.replace('-', "_")
 }
 
 /// Derive a kebab-case slug from a title.
@@ -269,6 +314,42 @@ fn slugify_non_ascii_collapses_to_dash() {
 
 #[cfg(test)]
 #[test]
+fn strip_deleted_handles_upgrade_artifact() {
+    assert_eq!(
+        strip_deleted("/home/u/.local/bin/carpenter"),
+        "/home/u/.local/bin/carpenter"
+    );
+    assert_eq!(
+        strip_deleted("/home/u/.local/bin/carpenter (deleted)"),
+        "/home/u/.local/bin/carpenter"
+    );
+    // only a true suffix match is stripped
+    assert_eq!(strip_deleted("/x (deleted) y"), "/x (deleted) y");
+    assert_eq!(strip_deleted(""), "");
+}
+
+#[cfg(test)]
+#[test]
+fn resolve_bin_dir_flag_overrides_config() {
+    let n = std::process::id();
+    let root = std::env::temp_dir().join(format!("carpenter-resolve-{n}"));
+    let _ = std::fs::remove_dir_all(&root);
+    let paths = Paths {
+        root: root.clone(),
+        config_dir: Some(root.join("xdg").join("carpenter")),
+    };
+    // no config file → the built-in default
+    assert!(paths.resolve_bin_dir(None).ends_with(".local/bin"));
+    // the flag wins over anything
+    assert_eq!(
+        paths.resolve_bin_dir(Some("/tmp/elsewhere")),
+        PathBuf::from("/tmp/elsewhere")
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(test)]
+#[test]
 fn validate_slug_accepts_kebab_case() {
     for ok in ["a", "data-structures", "linalg-for-ml", "b2b-funnel-42"] {
         validate_slug(ok).unwrap_or_else(|e| panic!("{ok}: {e}"));
@@ -307,10 +388,65 @@ fn slugify_no_alnums_is_validation_error() {
 
 #[cfg(test)]
 #[test]
-fn config_dir_is_under_carpenter_when_present() {
+fn config_dir_is_named_for_the_install() {
     if let Some(d) = config_dir() {
-        assert!(d.ends_with("carpenter"));
+        assert_eq!(d.file_name().unwrap().to_string_lossy(), install_name());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn install_name_stock_binary_maps_to_itself() {
+    assert_eq!(install_name_from(Some("carpenter")), "carpenter");
+    assert_eq!(install_name_from(None), "carpenter");
+}
+
+#[cfg(test)]
+#[test]
+fn install_name_branch_stems_are_kebab_tagged() {
+    assert_eq!(
+        install_name_from(Some("carpenter-ivan-topic")),
+        "carpenter-ivan-topic"
+    );
+    assert_eq!(install_name_from(Some("ivan_feature")), "ivan-feature");
+    assert_eq!(install_name_from(Some("Feature.Branch")), "feature-branch");
+}
+
+#[cfg(test)]
+#[test]
+fn install_name_strips_deleted_and_falls_back() {
+    // upgrade's in-place replace makes the kernel report ` (deleted)`
+    assert_eq!(install_name_from(Some("carpenter (deleted)")), "carpenter");
+    assert_eq!(
+        install_name_from(Some("carpenter-ivan-x (deleted)")),
+        "carpenter-ivan-x"
+    );
+    // a stem with no alphanumerics cannot be a tag — stock fallback
+    assert_eq!(install_name_from(Some("!!!")), "carpenter");
+}
+
+#[cfg(test)]
+#[test]
+fn underscored_command_names_map_onto_kebab_identity() {
+    assert_eq!(
+        install_name_from(Some("carpenter_nightly")),
+        "carpenter-nightly"
+    );
+    assert_eq!(
+        install_name_from(Some("carpenter_ivan_topic")),
+        "carpenter-ivan-topic"
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn binary_file_name_swaps_dashes_for_underscores() {
+    assert_eq!(binary_file_name("carpenter"), "carpenter");
+    assert_eq!(binary_file_name("carpenter-nightly"), "carpenter_nightly");
+    assert_eq!(
+        binary_file_name("carpenter-ivan-topic"),
+        "carpenter_ivan_topic"
+    );
 }
 
 #[cfg(test)]

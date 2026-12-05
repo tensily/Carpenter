@@ -4,19 +4,20 @@
 //! `--print-skill` instead emits the rendered bytes (no filesystem change).
 
 use crate::core::error::CarpenterError;
-use crate::core::skill::{self, App};
+use crate::core::skill;
 use crate::core::store::Paths;
 use crate::models::Data;
 
-/// `register [--app opencode] [--print-skill]`.
-pub fn register(paths: &Paths, app: &str, print_skill: bool) -> Result<Data, CarpenterError> {
-    let app = App::parse(app)?;
+/// `register [--print-skill]`. `name` is the skill name /
+/// install tag (adr/027) — the caller resolves it via
+/// [`store::install_name`](crate::core::store::install_name).
+pub fn register(paths: &Paths, print_skill: bool, name: &str) -> Result<Data, CarpenterError> {
     if print_skill {
         return Ok(Data::PrintSkill {
-            skill: skill::render()?,
+            skill: skill::render(name)?,
         });
     }
-    let r = skill::register(app, paths.xdg_root()?, paths.home_dir()?)?;
+    let r = skill::register(paths.xdg_root()?, name)?;
     Ok(Data::Register {
         app: r.app,
         path: r.path,
@@ -38,7 +39,7 @@ mod tests {
             path,
             version,
             installed,
-        } = register(&paths, "opencode", false).expect("register")
+        } = register(&paths, false, "carpenter").expect("register")
         else {
             panic!("Register");
         };
@@ -60,7 +61,7 @@ mod tests {
     #[test]
     fn register_print_skill_has_no_fs_effect() {
         let paths = testutil::meta_setup();
-        let Data::PrintSkill { skill } = register(&paths, "opencode", true).expect("print") else {
+        let Data::PrintSkill { skill } = register(&paths, true, "carpenter").expect("print") else {
             panic!("PrintSkill");
         };
         assert!(skill.starts_with("---\nname: carpenter\n"));
@@ -75,36 +76,17 @@ mod tests {
     }
 
     #[test]
-    fn register_rejects_unsupported_app() {
+    fn register_passes_the_install_name_through() {
         let paths = testutil::meta_setup();
-        let err = register(&paths, "agents", false).unwrap_err();
-        assert!(matches!(err, CarpenterError::ValidationError(_)));
-        let _ = std::fs::remove_dir_all(paths.root);
-    }
-
-    #[test]
-    fn register_claude_code_ok() {
-        let paths = testutil::meta_setup();
-        let Data::Register {
-            app,
-            path,
-            installed,
-            ..
-        } = register(&paths, "claude-code", false).expect("register")
+        let Data::Register { path, .. } =
+            register(&paths, false, "carpenter-ivan-topic").expect("register")
         else {
             panic!("Register");
         };
-        assert_eq!(app, "claude-code");
-        assert!(installed);
         assert!(
-            path.ends_with(".claude/skills/carpenter/SKILL.md"),
+            path.ends_with("opencode/skills/carpenter-ivan-topic/SKILL.md"),
             "{path}"
         );
-        assert!(paths
-            .home_dir()
-            .unwrap()
-            .join(".claude/skills/carpenter/SKILL.md")
-            .exists());
         let _ = std::fs::remove_dir_all(paths.root);
     }
 }

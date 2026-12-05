@@ -6,8 +6,8 @@
 //! --release`). Release mode picks its channel via `--channel stable|nightly`
 //! (adr/021): `stable` (default) follows the Latest release published from
 //! `main`; `nightly` follows the rolling prerelease published from the
-//! `nightly` branch. Both modes refresh the skill of every **registered** app
-//! (installer parity — the confirming installer never registers a new app;
+//! `nightly` branch. Both modes refresh the skill if **registered**
+//! (installer parity — the confirming installer never registers a new skill;
 //! adr/018 update). `--bin-dir`/`--no-skill` apply to both.
 
 use std::path::{Path, PathBuf};
@@ -18,21 +18,25 @@ use crate::core::config;
 use crate::core::error::CarpenterError;
 use crate::core::exec;
 use crate::core::release::{self, Staged};
-use crate::core::skill::{self, App};
+use crate::core::skill;
 use crate::core::store::{self, Paths};
 use crate::models::Data;
 
 /// The single-sourced "not registered" warning (spec 18).
 const NOT_REGISTERED_WARNING: &str =
-    "CLI not registered in any agent app — nothing to upgrade. Run `carpenter register`.";
+    "CLI not registered in any agent app — nothing to upgrade. Run `carpenter self register`.";
 
 /// `upgrade [--channel stable|nightly] [--source <p>] [--bin-dir <p>] [--no-skill]`.
+/// `name` is the install tag (adr/027) — the caller resolves it via
+/// [`store::install_name`]; the upgraded
+/// binary replaces `<bin_dir>/<name>` in place.
 pub fn upgrade(
     paths: &Paths,
     source: Option<&str>,
     bin_dir: Option<&str>,
     no_skill: bool,
     channel: &str,
+    name: &str,
 ) -> Result<Data, CarpenterError> {
     let channel = release::Channel::parse(channel)?;
     let cfg = paths
@@ -60,16 +64,25 @@ pub fn upgrade(
             )
         }
     };
-    let target_dir = bin_dir.map(PathBuf::from).unwrap_or(cfg.bin_dir);
+    let target_dir = paths.resolve_bin_dir(bin_dir);
     std::fs::create_dir_all(&target_dir).map_err(store::io_to_store)?;
-    let dest = target_dir.join("carpenter");
+    // The upgraded binary replaces the running one in place (the running
+    // file's own name — `carpenter_nightly` upgrades `carpenter_nightly`); an
+    // explicit --bin-dir targets `<dir>/<binary_file_name>` instead.
+    let bin_name = store::binary_file_name(name);
+    let dest = match bin_dir {
+        Some(dir) => PathBuf::from(dir).join(&bin_name),
+        None => std::env::current_exe()
+            .map(|p| PathBuf::from(store::strip_deleted(&p.display().to_string())))
+            .unwrap_or_else(|_| target_dir.join(&bin_name)),
+    };
     let tmp = dest.with_extension("carpenter-tmp");
     std::fs::copy(&built, &tmp).map_err(store::io_to_store)?;
     std::fs::rename(&tmp, &dest).map_err(store::io_to_store)?;
     let skill_outcome = if no_skill {
         None
     } else {
-        Some(skill_outcome_for(paths))
+        Some(skill_outcome_for(paths, name))
     };
     Ok(Data::Upgrade {
         upgraded: true,
@@ -133,34 +146,21 @@ fn build_from_source(source_dir: &Path) -> Result<PathBuf, CarpenterError> {
     Ok(built)
 }
 
-/// Refresh the skill of every registered app (skill file present), best-effort:
-/// a failure never fails the upgrade, and no app is registered that wasn't
+/// Refresh the skill if registered (skill file present), best-effort:
+/// a failure never fails the upgrade, and no skill is registered that wasn't
 /// already (the installer only registers on confirmation — parity).
-fn skill_outcome_for(paths: &Paths) -> Value {
-    let (root, home) = match (paths.xdg_root(), paths.home_dir()) {
-        (Ok(r), Ok(h)) => (r, h),
-        (Err(e), _) | (_, Err(e)) => {
-            return json!({"refreshed": false, "reason": "no_anchor", "error": e.to_string()})
-        }
+fn skill_outcome_for(paths: &Paths, name: &str) -> Value {
+    let root = match paths.xdg_root() {
+        Ok(r) => r,
+        Err(e) => return json!({"refreshed": false, "reason": "no_anchor", "error": e.to_string()}),
     };
-    let registered: Vec<App> = App::all()
-        .into_iter()
-        .filter(|app| app.skill_path(root, home).exists())
-        .collect();
-    if registered.is_empty() {
+    if !skill::skill_path(root, name).exists() {
         return json!({"refreshed": false, "reason": "not_registered", "warning": NOT_REGISTERED_WARNING});
     }
-    Value::Array(
-        registered
-            .into_iter()
-            .map(|app| match skill::register(app, root, home) {
-                Ok(r) => json!({"refreshed": true, "app": r.app, "path": r.path}),
-                Err(e) => {
-                    json!({"refreshed": false, "reason": "refresh_failed", "error": e.to_string()})
-                }
-            })
-            .collect(),
-    )
+    Value::Array(vec![match skill::register(root, name) {
+        Ok(r) => json!({"refreshed": true, "app": r.app, "path": r.path}),
+        Err(e) => json!({"refreshed": false, "reason": "refresh_failed", "error": e.to_string()}),
+    }])
 }
 
 #[cfg(test)]
@@ -178,6 +178,7 @@ mod tests {
             None,
             true,
             "stable",
+            "carpenter",
         )
         .unwrap_err();
         assert!(matches!(err, CarpenterError::ValidationError(_)));
@@ -187,7 +188,7 @@ mod tests {
     #[test]
     fn upgrade_rejects_unknown_channel() {
         let paths = testutil::meta_setup();
-        let err = upgrade(&paths, None, None, true, "edge").unwrap_err();
+        let err = upgrade(&paths, None, None, true, "edge", "carpenter").unwrap_err();
         assert!(matches!(err, CarpenterError::ValidationError(_)));
         let _ = std::fs::remove_dir_all(&paths.root);
     }
@@ -197,7 +198,7 @@ mod tests {
         let paths = testutil::meta_setup();
         // config source_dir points at a non-dir → ValidationError (proves resolution)
         crate::commands::config::set(&paths, "source_dir", "/definitely/not/here").unwrap();
-        let err = upgrade(&paths, None, None, true, "stable").unwrap_err();
+        let err = upgrade(&paths, None, None, true, "stable", "carpenter").unwrap_err();
         assert!(matches!(err, CarpenterError::ValidationError(_)));
         let _ = std::fs::remove_dir_all(&paths.root);
     }
@@ -217,7 +218,7 @@ mod tests {
             "CARPENTER_DOWNLOAD_BASE",
             format!("file://{}", empty.display()),
         );
-        let err = upgrade(&paths, None, None, true, "stable").unwrap_err();
+        let err = upgrade(&paths, None, None, true, "stable", "carpenter").unwrap_err();
         std::env::remove_var("CARPENTER_DOWNLOAD_BASE");
         assert!(matches!(err, CarpenterError::StoreError(_)), "{err}");
         let _ = std::fs::remove_dir_all(&paths.root);
@@ -230,27 +231,18 @@ mod tests {
     }
 
     #[test]
-    fn skill_outcome_refreshes_only_registered_apps() {
+    fn skill_outcome_refreshes_only_registered_skills() {
         let paths = testutil::meta_setup();
-        let root = paths.xdg_root().unwrap();
-        let home = paths.home_dir().unwrap();
         // nothing registered → single not_registered outcome
-        let out = skill_outcome_for(&paths);
+        let out = skill_outcome_for(&paths, "carpenter");
         assert_eq!(out["reason"], json!("not_registered"));
-        // claude-code only → exactly one refresh, for claude-code
-        skill::register(App::ClaudeCode, root, home).unwrap();
-        let out = skill_outcome_for(&paths);
+        // registered → exactly one refresh, for opencode
+        skill::register(paths.xdg_root().unwrap(), "carpenter").unwrap();
+        let out = skill_outcome_for(&paths, "carpenter");
         let arr = out.as_array().unwrap();
         assert_eq!(arr.len(), 1);
-        assert_eq!(arr[0]["app"], json!("claude-code"));
-        assert_eq!(arr[0]["refreshed"], json!(true));
-        // both registered → two refreshes, order = App::all()
-        skill::register(App::Opencode, root, home).unwrap();
-        let out = skill_outcome_for(&paths);
-        let arr = out.as_array().unwrap();
-        assert_eq!(arr.len(), 2);
         assert_eq!(arr[0]["app"], json!("opencode"));
-        assert_eq!(arr[1]["app"], json!("claude-code"));
+        assert_eq!(arr[0]["refreshed"], json!(true));
         let _ = std::fs::remove_dir_all(&paths.root);
     }
 }

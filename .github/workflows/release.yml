@@ -33,7 +33,7 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
@@ -147,9 +147,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -eu
+          # --limit: gh's default cap is 30 — "every merged branch" silently
+          # meant "30 most recent". Same cap applies to the open-PR keep-list.
           merged=$(gh pr list --repo "$REPO" --base nightly --state merged \
-            --json headRefName --jq 'map(.headRefName) | unique | .[]')
-          open=$(gh pr list --repo "$REPO" --state open \
+            --limit 500 --json headRefName --jq 'map(.headRefName) | unique | .[]')
+          open=$(gh pr list --repo "$REPO" --state open --limit 500 \
             --json headRefName --jq 'map(.headRefName) | unique | join(" ")')
           keep=" nightly main $open "
           while IFS= read -r branch; do
@@ -168,8 +170,8 @@ jobs:
           done <<<"$merged"
 
 
-  # Smoke (adr/019 testing tier): verify the release artifact via the real
-  # installer pipeline — tarball, checksum, install.sh, register — on a clean
+  # Smoke: verify the release artifact via the real installer pipeline —
+  # tarball, checksum, install.sh, register — on a clean
   # runner, not just the repo tests (which run against a local file://
   # fixture). Triple-mode:
   #   - push/nightly: the PUBLISHED nightly artifact via the literal nightly
@@ -196,10 +198,10 @@ jobs:
           - os: ubuntu-latest
             opencode_install: script
             target: x86_64-unknown-linux-musl
-          - os: macos-14
+          - os: macos-15
             opencode_install: script
             target: aarch64-apple-darwin
-          - os: macos-14
+          - os: macos-15
             opencode_install: brew
             target: aarch64-apple-darwin
     env:
@@ -235,7 +237,7 @@ jobs:
           ver="${ver#v}"
           [ -n "$ver" ] || { echo "::error::failed to resolve latest opencode version"; exit 1; }
           echo "installing opencode v${ver}"
-          curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path --version "$ver"
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path --version "$ver"
           export PATH="$HOME/.opencode/bin:$PATH"
           command -v opencode
           opencode --version
@@ -265,8 +267,8 @@ jobs:
           say "opencode on PATH: $(command -v opencode || echo 'not-found')"
           opencode --version 2>/dev/null || say "opencode --version: failed"
           say "=== carpenter's claim (register envelope) ==="
-          "$CARPENTER_INSTALL_DIR/carpenter" register --app opencode \
-            || say "carpenter register: failed"
+          "$CARPENTER_INSTALL_DIR/carpenter" self register \
+            || say "carpenter self register: failed"
           say "=== filesystem truth ==="
           for root in "$HOME/.config/opencode" \
                       "$HOME/Library/Application Support/opencode" \
@@ -287,16 +289,21 @@ jobs:
       - name: assert shipped surface
         run: |
           set -eu
+          # stable ships as `carpenter`; the nightly script (PR lanes) ships `carpenter_nightly` (adr/027)
           BIN="$CARPENTER_INSTALL_DIR/carpenter"
+          test -x "$BIN" || BIN="$CARPENTER_INSTALL_DIR/carpenter_nightly"
           test -x "$BIN"
           "$BIN" --version
           "$BIN" howto > howto.md && test -s howto.md
-          "$BIN" register --app opencode | grep '"status":"ok"'
-          test -f "$HOME/.config/opencode/skills/carpenter/SKILL.md" \
-            || test -f "$HOME/Library/Application Support/opencode/skills/carpenter/SKILL.md"
+          "$BIN" self register | grep '"status":"ok"'
+          { test -f "$HOME/.config/opencode/skills/carpenter/SKILL.md" \
+            || test -f "$HOME/Library/Application Support/opencode/skills/carpenter/SKILL.md" \
+            || test -f "$HOME/.config/opencode/skills/carpenter-nightly/SKILL.md" \
+            || test -f "$HOME/Library/Application Support/opencode/skills/carpenter-nightly/SKILL.md"; }
       - name: uninstall reverses the footprint
         run: |
           set -eu
           BIN="$CARPENTER_INSTALL_DIR/carpenter"
-          "$BIN" uninstall --bin-dir "$CARPENTER_INSTALL_DIR" | grep '"status":"ok"'
+          test -x "$BIN" || BIN="$CARPENTER_INSTALL_DIR/carpenter_nightly"
+          "$BIN" self uninstall --yes --bin-dir "$CARPENTER_INSTALL_DIR" | grep '"status":"ok"'
           test ! -e "$BIN"

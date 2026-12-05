@@ -446,7 +446,7 @@ Result (one envelope on stdout):
 {"status":"ok","message":"lesson created: arrays-101","data":{"id":"arrays-101","slug":"arrays-101","path":"<root>/courses/<slug>/lessons/01-arrays-101","counts":{"sections":1,"practice":1,"quizzes":1,"cases":2}}}
 ```
 
-`sections[].snippets[0].kind` must be `markdown`. Array index ⇒ `ord`. `compare` defaults to `exact`. A provided `slug` must be kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`, max 60 — adr/017); a derived slug always is. Omit `order` to append atomically (`max(ord)+1` inside the insert statement, unique by index); an explicit `order` colliding with an existing lesson's is a `Conflict` (`"lesson ord N already taken"`). Concurrent creates are safe; for a fixed sequence prefer explicit `order`s or create sequentially.
+`sections[].snippets[0].kind` must be `markdown`. Array index ⇒ `ord`. `compare` defaults to `exact`. A provided `slug` must be kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`, max 60 — adr/017); a derived slug always is. A duplicate provided `slug` is an `AlreadyExists` error — provided slugs are never uniquified; only derived slugs (slug omitted) dedup on collision (`<slug>-2`, `<slug>-3`, …). Omit `order` to append atomically (`max(ord)+1` inside the insert statement, unique by index); an explicit `order` colliding with an existing lesson's is a `Conflict` (`"lesson ord N already taken"`). Concurrent creates are safe; for a fixed sequence prefer explicit `order`s or create sequentially.
 
 ### get
 
@@ -1274,45 +1274,6 @@ Result (one envelope on stdout):
 
 Value is coerced to the key's type.
 
-## register
-
-Register the carpenter skill with an agent app (writes SKILL.md; opencode also gets a permission entry).
-
-- `--app` — Agent app (opencode|claude-code).
-- `--print-skill` — Print the rendered SKILL.md to stdout instead of writing.
-
-**example:**
-
-```sh
-carpenter register --app opencode
-```
-
-Result (one envelope on stdout):
-```json
-{"status":"ok","message":"skill registered: opencode","data":{"app":"opencode","path":"/…/opencode/skills/carpenter/SKILL.md","version":"0.12.0","installed":true}}
-```
-
-Writes `SKILL.md` + merges the `permission.skill.carpenter="allow"` entry. `--print-skill` prints the rendered bytes instead (no FS change).
-
-## deregister
-
-Deregister the carpenter skill (removes SKILL.md; opencode also loses its permission entry).
-
-- `--app` — Agent app (opencode|claude-code).
-
-**example:**
-
-```sh
-carpenter deregister --app opencode
-```
-
-Result (one envelope on stdout):
-```json
-{"status":"ok","message":"skill deregistered: opencode","data":{"app":"opencode","path":"/…/opencode/skills/carpenter/SKILL.md","removed":true}}
-```
-
-Removes `SKILL.md` (+ dir if empty) and the allow key. NotFound if absent.
-
 ## build
 
 Scaffold a course at a path (course.json + course.db + lessons/).
@@ -1332,26 +1293,33 @@ Result (one envelope on stdout):
 
 Low-level scaffold (no spec). Prefer `course create`.
 
-## install
+## self
+
+Install, update, register, and remove carpenter installs (the tool itself).
+
+_flags: none_
+
+### install
 
 Place the carpenter binary into a bin dir.
 
-- `--bin-dir <PATH>` — Bin dir (default: config bin_dir → ~/.local/bin).
+- `--bin-dir <PATH>` — Bin dir (default: config bin_dir -> ~/.local/bin).
 
 **example:**
 
 ```sh
-carpenter install --bin-dir ~/.local/bin
+carpenter self install --bin-dir ~/.local/bin
 ```
 
 Result (one envelope on stdout):
 ```json
-{"status":"ok","message":"installed: /home/u/.local/bin/carpenter","data":{"installed":true,"bin":"/home/u/.local/bin/carpenter","on_path":true}}
+{"status":"ok","message":"installed: /home/u/.local/bin/carpenter","data":{"installed":true,"already_present":false,"bin":"/home/u/.local/bin/carpenter","on_path":true}}
 ```
 
-Default bin dir from config (`bin_dir` → ~/.local/bin).
+Default bin dir from config (`bin_dir` → ~/.local/bin). `already_present` is
+true when the target binary existed before this install (re-install).
 
-## upgrade
+### upgrade
 
 Replace the installed binary from a published release (or a source checkout) and refresh the skill.
 
@@ -1363,62 +1331,161 @@ Replace the installed binary from a published release (or a source checkout) and
 **example:**
 
 ```sh
-carpenter upgrade --bin-dir ~/.local/bin
+carpenter self upgrade --bin-dir ~/.local/bin
 ```
 
 Result (one envelope on stdout):
 ```json
-{"status":"ok","message":"upgraded: 0.12.0","data":{"upgraded":true,"version":"0.12.0","bin":"/home/u/.local/bin/carpenter","source":"https://github.com/tensily/Carpenter/releases/latest/download/carpenter-x86_64-unknown-linux-musl.tar.gz","skill":[{"refreshed":true,"app":"opencode","path":"/home/u/.config/opencode/skills/carpenter/SKILL.md"},{"refreshed":true,"app":"claude-code","path":"/home/u/.claude/skills/carpenter/SKILL.md"}]}}
+{"status":"ok","message":"upgraded: 0.13.0","data":{"upgraded":true,"version":"0.13.0","bin":"/home/u/.local/bin/carpenter","source":"https://github.com/tensily/Carpenter/releases/latest/download/carpenter-x86_64-unknown-linux-musl.tar.gz","skill":[{"refreshed":true,"app":"opencode","path":"/home/u/.config/opencode/skills/carpenter/SKILL.md"}]}}
 ```
 
 Fetches the latest **stable** release (checksum-verified), replaces the binary, and
-refreshes the skill of every **registered** app (`skill` = one outcome per app;
+refreshes the skill if **registered** (`skill` = the refresh outcome;
 nothing registered ⇒ `{"refreshed":false,"reason":"not_registered",…}`).
 `--channel nightly` follows the rolling prerelease instead; `--source <path>` (or
 config `source_dir`) rebuilds from a local checkout. `--no-skill` skips the
 skill write (`skill:null`).
 
-## uninstall
+### uninstall
 
-Remove the carpenter skill, the installed binary, and (with --purge-config) the config.
+Remove the carpenter skill, the installed binary, and (with --purge-config) the config. Prints a removal plan and asks for confirmation; --yes skips.
 
-- `--bin-dir <PATH>` — Bin dir (default: config bin_dir → ~/.local/bin).
+- `--bin-dir <PATH>` — Bin dir (default: config bin_dir -> ~/.local/bin).
 - `--purge-config` — Also remove the carpenter config file.
+- `--yes` — Skip the confirmation prompt (non-interactive removal).
 
 **example:**
 
 ```sh
-carpenter uninstall --bin-dir ~/.local/bin
+carpenter self uninstall --bin-dir ~/.local/bin --yes
 ```
 
 Result (one envelope on stdout):
 ```json
-{"status":"ok","message":"uninstalled: /home/u/.local/bin/carpenter","data":{"uninstalled":true,"bin":"/home/u/.local/bin/carpenter","skill":[{"app":"opencode","path":"/home/u/.config/opencode/skills/carpenter/SKILL.md","removed":true},{"app":"claude-code","path":"/home/u/.claude/skills/carpenter/SKILL.md","removed":true}],"config_purged":false}}
+{"status":"ok","message":"uninstalled: /home/u/.local/bin/carpenter","data":{"uninstalled":true,"bin":"/home/u/.local/bin/carpenter","skill":[{"app":"opencode","path":"/home/u/.config/opencode/skills/carpenter/SKILL.md","removed":true}],"config_purged":false}}
 ```
 
-Inverse of `install`: removes the skill of every **registered** app (best-effort — `{"removed":false,"reason":"not_registered"}` when none), then deletes `<bin_dir>/carpenter` (safe while running on Linux/macOS). `NotFound` when neither skill nor binary exists. `--purge-config` also removes the config file; course data is never touched.
-
-## link
-
-Link manifest commands (future CLI registry).
-
-_flags: none_
+Inverse of `install`: without `--yes`, prints a removal plan (binary, skill
+path, config, kept data dir) to stderr and confirms on stdin — decline
+or EOF ⇒ `Conflict`, nothing removed. Confirmed, it removes the skill if
+**registered** (best-effort — `{"removed":false,"reason":"not_registered"}`
+when not), then deletes `<bin_dir>/carpenter` (safe while running on
+Linux/macOS). `NotFound` only when no skill, binary, **or** data dir exists.
+`--purge-config` also removes the running tag's config file; course data is
+never touched. The skill is machine-global per tag — `--bin-dir` scopes only the
+binary.
 
 ### register
 
-Emit the carpenter link manifest.
+Register the carpenter skill with opencode (writes SKILL.md + a permission entry).
+
+- `--print-skill` — Print the rendered SKILL.md to stdout instead of writing.
+
+**example:**
+
+```sh
+carpenter self register
+```
+
+Result (one envelope on stdout):
+```json
+{"status":"ok","message":"skill registered: opencode","data":{"app":"opencode","path":"/…/opencode/skills/carpenter/SKILL.md","version":"0.13.0","installed":true}}
+```
+
+Writes `SKILL.md` + merges the `permission.skill.carpenter="allow"` entry. `--print-skill` prints the rendered bytes instead (no FS change).
+
+### deregister
+
+Deregister the carpenter skill (removes SKILL.md + the permission entry). Prints a plan and asks for confirmation; --yes skips.
+
+- `--yes` — Skip the confirmation prompt (non-interactive removal).
+
+**example:**
+
+```sh
+carpenter self deregister --yes
+```
+
+Result (one envelope on stdout):
+```json
+{"status":"ok","message":"skill deregistered: opencode","data":{"app":"opencode","path":"/…/opencode/skills/carpenter/SKILL.md","removed":true}}
+```
+
+Removes `SKILL.md` (+ dir if empty) and the allow key. NotFound if absent.
+Without `--yes` a plan (the machine-global skill path opencode reads) is
+printed to stderr and confirmed on stdin — decline or EOF ⇒ `Conflict`,
+nothing removed.
+
+### list
+
+List carpenter installs on this machine (binaries, skills, data dirs).
+
+- `--bin-dir <PATH>` — Bin dir (default: config bin_dir -> ~/.local/bin).
+
+**example:**
+
+```sh
+carpenter self list
+```
+
+Result (one envelope on stdout):
+```json
+{"status":"ok","message":"installs listed","data":{"installs":[{"tag":"carpenter","bin":"/home/u/.local/bin/carpenter","skill_apps":["opencode"],"data_dir":"/home/u/.config/carpenter"},{"tag":"carpenter-ivan-topic","bin":"/home/u/.local/bin/carpenter-ivan-topic","skill_apps":["opencode"],"data_dir":"/home/u/.config/carpenter-ivan-topic"}]}}
+```
+
+Discovers every carpenter install on this machine, keyed by its **tag** (the
+binary's file stem — adr/027): `carpenter` is the stock install; a branch
+install carries its branch name. The union of `carpenter*` binaries in
+`bin_dir`, registered skill dirs under either agent app, and data dirs under
+the config base; sorted by tag. A row's `data_dir` is the path the tag derives
+to even when it does not exist yet, and `bin` is `null` when only a skill or
+data dir remains.
+
+### remove
+
+Uninstall any carpenter install by tag (skill + binary + config purge). Prints a removal plan and asks for confirmation; --yes skips.
+
+- `--bin-dir <PATH>` — Bin dir (default: config bin_dir -> ~/.local/bin).
+- `--purge-config` — Also remove the target install's config file.
+- `--yes` — Skip the confirmation prompt (non-interactive removal).
+
+**example:**
+
+```sh
+carpenter self remove carpenter-ivan-topic --yes
+```
+
+Result (one envelope on stdout):
+```json
+{"status":"ok","message":"install removed: carpenter-ivan-topic","data":{"removed":true,"tag":"carpenter-ivan-topic","bin":"/home/u/.local/bin/carpenter-ivan-topic","skill":[{"app":"opencode","path":"/home/u/.config/opencode/skills/carpenter-ivan-topic/SKILL.md","removed":true}],"config_purged":false}}
+```
+
+Generic uninstall: removes **any** install by tag — the tagged binary, its
+skill from every app that registered it, and (with `--purge-config`) its
+config file — regardless of which carpenter is running the command. Same
+adr/019 semantics as `uninstall` (course data is never touched; `NotFound`
+when the tag has no skill, binary, **or** data dir). The tag is normalized
+onto the kebab identity (adr/027), so the underscored filename spelling is
+accepted too — `carpenter self remove carpenter_ivan_topic` targets the same
+install (`^[a-z0-9]+(-[a-z0-9]+)*$`, max 60, after normalization). Without
+`--yes` a removal plan is printed to stderr and confirmed on stdin — decline
+or EOF ⇒ `Conflict`, nothing removed.
+
+### link
+
+Emit the future CLI registry manifest.
 
 _flags: none_
 
 **example:**
 
 ```sh
-carpenter link register
+carpenter self link
 ```
 
 Result (one envelope on stdout):
 ```json
-{"status":"ok","message":"link manifest emitted","data":{"name":"carpenter","version":"0.12.0","bin":"/…/carpenter","summary":"Agent-driven CLI that builds Python/Jupyter learning material.","howto_excerpt":"Run `carpenter howto` for the full, always-current command manual.","commands":["course","lesson","plan","quiz","howto"]}}
+{"status":"ok","message":"link manifest emitted","data":{"name":"carpenter","version":"0.13.0","bin":"/…/carpenter","summary":"Agent-driven CLI that builds Python/Jupyter learning material.","howto_excerpt":"Run `carpenter howto` for the full, always-current command manual.","commands":["course","lesson","plan","quiz","howto"]}}
 ```
 
 Future CLI registry manifest. Read-only emit.
@@ -1694,6 +1761,199 @@ carpenter -c ds quiz run arrays-101
   step 4's two commands run in order even if issued together.
 - After a content change, always end the loop at `quiz run`: fresh state is
   all quizzes `pass_or_fail:false` until learners re-attempt.
+
+### Prompt cells and stub scaffolds, end to end
+
+How authored prompts reach the learner: every practice/quiz with a non-empty
+prompt renders a managed markdown cell (`managed=question-md` + the owning
+`practice_id`/`quiz_id`) directly above its stub, carrying the full prompt
+verbatim — markdown allowed, so `$$` math and backticks live there. The stub
+itself comments every prompt line (blank lines become a bare `#`) so the
+scaffold stays valid Python; an empty prompt renders no question cell and no
+comment at all. On sync the question cells regenerate wholesale while
+learner-filled stubs survive. Running example: a `stats` course (assumed to
+exist with its venv from here on; `build-a-course.md` scaffolds both), lesson
+`descriptive-stats`.
+
+The fenced ` ```sh ` blocks below are the real flow; the ` ```yaml ` blocks are
+the specs and the ` ```json ` blocks are the result envelopes. (Only the `sh`
+blocks are counted by the compile-time scenario gate — see
+`docs/adr/013-compile-enforced-scenarios.md`.)
+
+#### 1. Author multi-line prompts (renders question cells + commented scaffolds)
+
+```sh
+carpenter -c stats lesson create --spec <lesson-spec>.yaml
+```
+
+`<lesson-spec>.yaml` — both checkable prompts are multi-line; the quiz's
+carries a `$$` math line:
+```yaml
+title: "Center and spread"
+slug: descriptive-stats
+sections:
+  - title: Mean and standard deviation
+    snippets:
+      - kind: markdown
+        content: |
+          ## Mean and standard deviation
+
+          Two numbers summarize any list of measurements: where it is
+          centered (the mean) and how wide it scatters (the standard
+          deviation). Every benchmark, poll, and model residual reduces
+          to this pair.
+      - kind: code
+        content: |
+          xs = [2, 4, 4, 4, 5, 5, 7, 9]
+          print(sum(xs) / len(xs))
+    practice:
+      - name: mean_and_spread
+        signature: "def mean_and_spread(xs):"
+        prompt: |
+          Given a non-empty list of numbers `xs`, return `[mean, spread]`.
+
+          The **mean** is the arithmetic average; the **spread** is the
+          population standard deviation — compute both by hand:
+
+          $$\bar{x} = \frac{1}{n}\sum_i x_i \qquad \sigma = \sqrt{\frac{1}{n}\sum_i (x_i - \bar{x})^2}$$
+        cases:
+          - compare: exact
+            args:
+              - [2, 4, 4, 4, 5, 5, 7, 9]
+            kwargs: {}
+            expected: [5.0, 2.0]
+      - name: range_only
+        signature: "def range_only(xs):"
+        prompt: ""
+        cases:
+          - compare: exact
+            args:
+              - [3, 1, 2]
+            kwargs: {}
+            expected: 2
+quizzes:
+  - name: z_score
+    signature: "def z_score(x, mu, sigma):"
+    prompt: |
+      Return the z-score of `x` under $N(\mu, \sigma^2)$ — how many
+      standard deviations `x` sits from the mean:
+
+      $$z = \frac{x - \mu}{\sigma}$$
+    cases:
+      - compare: exact
+        args:
+          - 70
+          - 60
+          - 10
+        kwargs: {}
+        expected: 1.0
+```
+```json
+{"status":"ok","message":"lesson created: descriptive-stats","data":{"id":"descriptive-stats","slug":"descriptive-stats","path":"<root>/courses/stats/lessons/01-descriptive-stats","counts":{"sections":1,"practice":2,"quizzes":1,"cases":3}}}
+```
+
+Each checkable with a prompt renders as a `question-md` → stub → check triple;
+the empty-prompt one as stub → check only:
+
+| rendered cells | spec source | contract pinned |
+|---|---|---|
+| `question-md` → `practice-stub` → `check` | `practice[0]` | full prompt verbatim above the stub; every prompt line commented inside it |
+| `practice-stub` → `check` | `practice[1]` (`prompt: ""`) | empty prompt ⇒ no question cell, no comment line |
+| `question-md` → `quiz-stub` → `check` | `quizzes[0]` | quizzes get the same treatment |
+
+The `mean_and_spread` pair, rendered. The question cell is the prompt
+verbatim:
+
+```markdown
+Given a non-empty list of numbers `xs`, return `[mean, spread]`.
+
+The **mean** is the arithmetic average; the **spread** is the
+population standard deviation — compute both by hand:
+
+$$\bar{x} = \frac{1}{n}\sum_i x_i \qquad \sigma = \sqrt{\frac{1}{n}\sum_i (x_i - \bar{x})^2}$$
+```
+
+…directly above a stub that comments the same lines (blank → bare `#`), so
+the cell compiles and the full text stays in the markdown above:
+
+```python
+def mean_and_spread(xs):
+    # Given a non-empty list of numbers `xs`, return `[mean, spread]`.
+    #
+    # The **mean** is the arithmetic average; the **spread** is the
+    # population standard deviation — compute both by hand:
+    #
+    # $$\bar{x} = \frac{1}{n}\sum_i x_i \qquad \sigma = \sqrt{\frac{1}{n}\sum_i (x_i - \bar{x})^2}$$
+    raise NotImplementedError
+```
+
+The empty-prompt `range_only` gets neither a question cell nor a comment:
+
+```python
+def range_only(xs):
+    raise NotImplementedError
+```
+
+#### 2. Verify the fresh notebook runs clean
+
+Multi-line scaffolds are valid Python — nothing lands at column 0:
+
+```sh
+carpenter -c stats lesson execute descriptive-stats --allow-errors
+```
+```json
+{"status":"ok","message":"lesson executed: descriptive-stats","data":{"id":"descriptive-stats","executed":true,"cells":{"total":8,"ran":8,"errored":0},"errors":[]}}
+```
+
+`errored:0` on a multi-line-prompt lesson is the point: before
+`canonical_scaffold` commented line-by-line, a prompt's second line landed at
+column 0 inside the stub and fresh runs failed there with `IndentationError`
+(strict mode surfaces it as `ExecuteError`).
+
+#### 3. Score the fresh stubs
+
+Stubs only `raise` at call time — the helper catches it and scores a fail
+(never printing an expected value):
+
+```sh
+carpenter -c stats quiz run descriptive-stats
+```
+```json
+{"status":"ok","message":"quizzes run: descriptive-stats","data":{"lesson_id":"descriptive-stats","quizzes":[{"quiz_id":"q1","skipped":false,"pass_or_fail":false,"passed":0,"total":1,"cases":[{"case_id":"c3","passed":false,"error":"NotImplementedError: "}]}],"saved":true}}
+```
+
+#### 4. Hand-edit, then sync (question cells regenerate; learner work survives)
+
+The learner solves the practice — and mangles the question cell right above
+it. Two edits, one cell pair; ownership decides which survives:
+
+```python
+# practice-stub (p1) — learner work, must survive:
+def mean_and_spread(xs):
+    n = len(xs)
+    mean = sum(xs) / n
+    var = sum((x - mean) ** 2 for x in xs) / n
+    return [mean, var ** 0.5]
+
+# question-md (p1), same pair — defaced:
+DEFACED — this question cell was hand-edited out of shape.
+```
+
+```sh
+carpenter -c stats lesson sync descriptive-stats
+```
+```json
+{"status":"ok","message":"lesson synced: descriptive-stats","data":{"id":"descriptive-stats","synced":true,"conflicts":[]}}
+```
+
+`conflicts:[]` and both outcomes land: the stub is learner-edited while the
+DB is unchanged, so the 3-way merge keeps it verbatim (a conflict needs
+*both* a learner edit and a DB change); the question cell is a managed
+non-stub — regenerated wholesale from the DB prompt, so the defaced cell is
+the full verbatim prompt again, math included. `range_only` still renders no
+question cell. The DB stays source of truth for every managed cell; the
+learner owns filled stubs and their own untagged cells
+([design/05](../docs/design/05-notebook-sync.md)).
 
 ### Author a pedagogically complete lesson
 

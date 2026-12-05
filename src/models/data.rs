@@ -557,6 +557,8 @@ pub enum Data {
     Install {
         /// always true.
         installed: bool,
+        /// whether the target binary already existed (re-install over an old copy).
+        already_present: bool,
         /// installed binary path.
         bin: String,
         /// whether `bin_dir` is on `$PATH`.
@@ -583,6 +585,24 @@ pub enum Data {
         bin: Option<String>,
         /// skill removal outcome: `{removed:true,app,path}` or
         /// `{removed:false,reason:"not_registered"}`.
+        skill: serde_json::Value,
+        /// whether the config file was removed (`--purge-config`).
+        config_purged: bool,
+    },
+    /// `installs list`.
+    InstallsList {
+        /// one row per discovered install, sorted by tag.
+        installs: Vec<crate::models::installs::InstallRow>,
+    },
+    /// `installs remove <tag>`.
+    InstallsRemove {
+        /// always true.
+        removed: bool,
+        /// the install tag that was removed.
+        tag: String,
+        /// removed binary path (`null` if it was not present).
+        bin: Option<String>,
+        /// skill removal outcome (same shape as `uninstall`).
         skill: serde_json::Value,
         /// whether the config file was removed (`--purge-config`).
         config_purged: bool,
@@ -625,6 +645,15 @@ pub enum Data {
         removed: bool,
         /// the removed path.
         path: String,
+    },
+    // ---- tui (adr/028; cfg-gated — never in a release binary) ----
+    /// (tui) `carpenter tui` — session summary on exit.
+    #[cfg(feature = "tui")]
+    TuiExit {
+        /// screens visited, in navigation order (first is `home`).
+        screens: Vec<String>,
+        /// command-fn actions applied successfully through the UI.
+        actions: u32,
     },
 }
 
@@ -708,6 +737,8 @@ impl Data {
                 Some(b) => format!("uninstalled: {b}"),
                 None => String::from("uninstalled"),
             },
+            Self::InstallsList { .. } => String::from("installs listed"),
+            Self::InstallsRemove { tag, .. } => format!("install removed: {tag}"),
             Self::LinkRegister { .. } => String::from("link manifest emitted"),
             #[cfg(feature = "dev")]
             Self::DevCheck { .. } => String::from("dev prerequisites checked"),
@@ -721,6 +752,8 @@ impl Data {
                     format!("dev sandbox already absent: {path}")
                 }
             }
+            #[cfg(feature = "tui")]
+            Self::TuiExit { .. } => String::from("tui session ended"),
         }
     }
 }
