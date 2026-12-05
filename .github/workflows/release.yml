@@ -33,7 +33,7 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
@@ -198,10 +198,10 @@ jobs:
           - os: ubuntu-latest
             opencode_install: script
             target: x86_64-unknown-linux-musl
-          - os: macos-14
+          - os: macos-15
             opencode_install: script
             target: aarch64-apple-darwin
-          - os: macos-14
+          - os: macos-15
             opencode_install: brew
             target: aarch64-apple-darwin
     env:
