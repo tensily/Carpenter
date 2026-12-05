@@ -14,7 +14,9 @@ CARPENTER="${CARPENTER_BIN:?runner must set CARPENTER_BIN}"
 SHOME="${SCENARIO_HOME:?runner must set SCENARIO_HOME}"
 
 fail() {
-    echo "FAIL: $*"
+    # stderr: $(must_ok)/$(must_err) capture stdout only; the runner transcript
+    # concatenates both streams, so a swallowed FAIL would panic empty.
+    echo "FAIL: $*" >&2
     exit 1
 }
 
