@@ -237,7 +237,7 @@ jobs:
           ver="${ver#v}"
           [ -n "$ver" ] || { echo "::error::failed to resolve latest opencode version"; exit 1; }
           echo "installing opencode v${ver}"
-          curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path --version "$ver"
+          curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path --version "$ver"
           export PATH="$HOME/.opencode/bin:$PATH"
           command -v opencode
           opencode --version
