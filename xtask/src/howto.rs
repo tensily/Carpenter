@@ -263,7 +263,9 @@ fn demote_headings(text: &str) -> String {
     out
 }
 
-#[cfg(all(test, not(feature = "dev")))]
+// `tui` too: a workspace `--features tui` build sees `carpenter tui` in
+// `app::cli()`, but the committed manual is the non-tui scrape (adr/028).
+#[cfg(all(test, not(feature = "dev"), not(feature = "tui")))]
 #[test]
 fn howto_gen_md_is_fresh() {
     let generated = generate();
