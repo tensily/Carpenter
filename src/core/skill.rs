@@ -34,16 +34,19 @@ const WHAT_THIS_IS: &str = "carpenter is an agent-driven CLI that builds Python/
 const INTAKE: &str = "Before any carpenter command, interview the user and **agree on the course goal**. Do NOT call `course create` until the answers below are in and the user approves the proposed goal. Ask, don't assume — a curriculum built on a guessed background is a process bug.\n\n1. **What do they want to learn, and why?** — the target outcome (project, role, course, curiosity) and what \"done\" looks like to them.\n2. **Background** — languages known, math/tools experience, prior exposure to the topic; what they already know well enough to skip.\n3. **Constraints** — time budget, pace, appetite for lesson count and depth.\n\nPropose the course goal and plan goals *from the answers* and confirm before scaffolding. Carry the answers into the content walkthrough (level, prerequisites, lesson count) — do not re-interrogate.";
 
 /// Authored workflow. Step 0 (learner intake) gates `course create` on the
-/// user's agreement ([`INTAKE`]); step 3 (content walkthrough) gates
-/// `lesson create` the same way — see [`WALKTHROUGH`].
-const WORKFLOW: &str = "0. **Learner intake** — run the interview in the next section and agree on the course goal. Do NOT call `course create` until the user approves it.\n1. `carpenter course create` scaffolds a course (goal shaped by the intake).\n2. `carpenter plan create` + `plan confirm` set goals and link covering lessons.\n3. **Content walkthrough** — run the Q&A in the next section with the user and get explicit confirmation of the lesson outline. Do NOT call `lesson create` until the user approves.\n4. `carpenter lesson create` authors each lesson (renders a notebook + a verification-only helper).\n5. The learner fills practice/quiz stubs; `carpenter quiz run` / `lesson execute` score them live.\n6. Use `progress`, `notes`, `skip`, `bug`, and `feature` to track and refine.";
+/// user's agreement ([`INTAKE`]); step 2 (content walkthrough) gates
+/// `lesson create` the same way — see [`WALKTHROUGH`]. Lessons exist before
+/// `plan confirm`; confirming first is an error.
+const WORKFLOW: &str = "0. **Learner intake** — run the interview in the next section and agree on the course goal. Do NOT call `course create` until the user approves it.\n1. `carpenter course create` scaffolds a course (goal shaped by the intake).\n2. **Content walkthrough** — run the Q&A in the next section with the user and get explicit confirmation of the lesson outline. Do NOT call `lesson create` until the user approves the outline.\n3. `carpenter lesson verify` locks the answer key, then `lesson create` authors each lesson (renders a notebook + a verification-only helper). Lessons must exist before confirm.\n4. `carpenter plan create`, then `plan confirm`, linking lessons that already exist. Confirming first is an error.\n5. The learner fills practice/quiz stubs; `carpenter quiz run` / `lesson execute` score them live.\n6. Use `progress`, `notes`, `skip`, `bug`, and `feature` to track and refine.";
 
 /// Authored pedagogy.
 const PEDAGOGY: &str = "One concept per lesson. Practice is attached to its teaching section; quizzes assess at the end. State is live only (no attempt history) — a verification-only helper writes `pass_or_fail`/`last_check` on each check. Skipped items are excluded from status derivation. Notes capture gaps, mistakes, strengths, patterns, and progress.";
 
-/// Authored content-walkthrough checklist. Runs after `plan confirm`, before any
-/// `lesson create`. The agent must present the agreed outline back to the user and
-/// wait for confirmation — generating lessons before approval is a process bug.
+/// Authored content-walkthrough checklist. Runs after `course create` and before
+/// any `lesson create`. `plan confirm` is after the lessons exist — do not confirm
+/// a plan before creating its lessons. The agent must present the agreed outline
+/// back to the user and wait for confirmation — generating lessons before approval
+/// is a process bug.
 const WALKTHROUGH: &str = "Before generating any lesson, run this Q&A with the user and **confirm the proposed outline** (lesson list + per-lesson practice/quizzes + conventions). Do not call `lesson create` until the user explicitly approves.\n\n1. **Audience & scope** — level (beginner/intermediate/advanced), prerequisites, total lesson count, and grouping into parts/batches. Carry the learner-intake answers in — do not re-interrogate.\n2. **Outline** — for each lesson: title, the concepts it teaches, the practice functions (name + signature + return type), and the end-of-lesson quizzes. Propose the full list and let the user edit it.\n3. **Grading conventions** — agree these once and apply everywhere:\n   - Compare is **exact** by default (`compare:\"exact\"`); use `sorted`/`set` only when order or multiplicity is irrelevant.\n   - Cases return **plain Python** (`float(...)`, `.tolist()`, `int`, `bool`, `str`, nested `list`) — never raw NumPy arrays.\n   - **Float outputs round to 8 decimals** (`np.round(x, 8).tolist()`) so LAPACK noise (`inv`/`eig`/`svd`/`lstsq`) passes exact equality. Prefer integer-valued cases (bit-exact without rounding).\n   - Design cases to be **deterministic**: avoid sign/scale ambiguity (eigenvectors, SVD `U`/`V` columns) — grade on eigenvalues, singular values, ranks, traces, determinants, reconstructions, or `argmax` instead.\n4. **Stack & IDs** — language, the venv deps (`venv create` + `venv add`), and the slug/ID conventions. Author specs as **YAML** (block scalars keep multi-line markdown/code readable); `carpenter lesson new` emits a YAML template. Quote any value containing `:` (signatures always do).\n5. **Verification contract** — per lesson: (a) lock the answer key with `lesson verify` — each practice/quiz may carry a `solution` (author reference Python) that carpenter runs against its own cases in the course venv (`lesson verify --spec -` before create, `lesson verify <id>` to re-verify); (b) `lesson execute --allow-errors` reports `errored:0` (teaching cells run clean; empty stubs define functions and don't raise at define time); (c) `quiz run` on the fresh notebook reports all quizzes `pass_or_fail:false`. **Never hand-edit a rendered `lesson.ipynb`** — regenerate only via `lesson create` / `lesson update` / `lesson sync`.\n6. **Domain** — pick a concrete running example domain.\n\nPresent the agreed outline back as a checklist and proceed only after the user confirms.";
 
 /// Validate a skill name against opencode's `^[a-z0-9]+(-[a-z0-9]+)*$`, with
@@ -110,7 +113,7 @@ pub fn render(name: &str) -> Result<String, CarpenterError> {
          ## Pedagogy\n\n{PEDAGOGY}\n\n\
          ## Command manual\n\n\
          Sourced from `{name} howto` at render time — always matches the installed \
-         binary. Includes end-to-end worked **scenarios** (course → plan → lesson \
+         binary. Includes end-to-end worked **scenarios** (course → lesson → plan \
          → quiz → progress) under its `## Scenarios` heading — consult them before \
          authoring a new course; the scenarios are illustrative (paths and slugs \
          are placeholders, not real files to read or navigate to). Installed \
@@ -299,6 +302,24 @@ mod tests {
         assert!(
             s.contains("Do not call `lesson create`"),
             "walkthrough must gate lesson creation on user confirmation"
+        );
+        let workflow = s
+            .split_once("## Workflow\n")
+            .and_then(|(_, rest)| rest.split_once("\n## Content walkthrough").map(|(w, _)| w))
+            .expect("workflow section");
+        let lesson_at = workflow
+            .find("then `lesson create`")
+            .expect("workflow authors with lesson create");
+        let confirm_at = workflow
+            .find("`plan confirm`")
+            .expect("workflow mentions plan confirm");
+        assert!(
+            lesson_at < confirm_at,
+            "lesson create must appear before plan confirm"
+        );
+        assert!(
+            workflow.contains("Confirming first is an error"),
+            "confirming before the lesson exists is an error"
         );
         assert!(
             s.contains("Never hand-edit"),
