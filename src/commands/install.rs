@@ -144,7 +144,6 @@ mod tests {
 
     #[test]
     fn same_file_matches_inode_across_var_symlink_and_rejects_others() {
-        use std::os::unix::fs::MetadataExt;
         let path = std::env::temp_dir().join(format!(
             "carpenter-inode-{}-{}.bin",
             std::process::id(),
@@ -154,9 +153,10 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::write(&path, b"x").expect("write");
-        let canon = path.canonicalize().expect("canonicalize");
         #[cfg(target_os = "macos")]
         {
+            use std::os::unix::fs::MetadataExt;
+            let canon = path.canonicalize().expect("canonicalize");
             let rest = canon
                 .to_string_lossy()
                 .strip_prefix("/private/var")
