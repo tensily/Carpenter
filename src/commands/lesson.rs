@@ -33,8 +33,38 @@ fn validate_lesson_spec(spec: &LessonSpec) -> Result<(), CarpenterError> {
                 "section {i}: snippets[0] must be markdown"
             )));
         }
+        for (j, sn) in sec.snippets.iter().enumerate() {
+            validate_snippet(i, j, sn)?;
+        }
     }
     Ok(())
+}
+
+fn validate_snippet(
+    section: usize,
+    snippet: usize,
+    sn: &crate::models::lesson::SnippetSpec,
+) -> Result<(), CarpenterError> {
+    match sn.kind.as_str() {
+        "markdown" | "code" => Ok(()),
+        "mermaid" => {
+            let trimmed = sn.content.trim();
+            if trimmed.is_empty() {
+                return Err(CarpenterError::ValidationError(format!(
+                    "section {section} snippet {snippet}: mermaid content must be non-empty"
+                )));
+            }
+            if trimmed.contains("```") && !notebook::is_single_mermaid_fence(trimmed) {
+                return Err(CarpenterError::ValidationError(format!(
+                    "section {section} snippet {snippet}: mermaid content must be bare diagram source or a single ```mermaid fence"
+                )));
+            }
+            Ok(())
+        }
+        other => Err(CarpenterError::ValidationError(format!(
+            "section {section} snippet {snippet}: kind must be markdown|code|mermaid (got {other:?})"
+        ))),
+    }
 }
 
 /// Dedup a *derived* slug (`<base>-2`, `-3`, …). Provided slugs are never
@@ -724,6 +754,10 @@ sections:
         content: |
           import numpy as np
           np.array([1, 2, 3])
+      # - kind: mermaid        # optional; bare source. JupyterLab >= 4.1 draws the fence on open
+      #   content: |
+      #     graph TD
+      #       A --> B
     practice:
       - name: <fn_name>
         signature: "def <fn_name>(x):"
@@ -1229,6 +1263,7 @@ mod tests {
         assert!(yaml.contains("solution:"));
         assert!(yaml.contains("\"def <fn_name>(x):\"")); // quoted signature
         assert!(yaml.contains("content: |")); // block scalar
+        assert!(yaml.contains("kind: mermaid"));
     }
 
     #[test]
@@ -1429,5 +1464,113 @@ mod tests {
         );
         // learner cell re-anchored directly after the regenerated question cell
         assert_eq!(after["cells"][qi + 1]["source"], json!("my note\n"));
+    }
+
+    fn mermaid_spec(content: &str) -> String {
+        format!(
+            "title: Trees\nslug: trees\norder: 1\nsections:\n  - title: Shape\n    snippets:\n      - kind: markdown\n        content: \"# Trees\"\n      - kind: mermaid\n        content: |\n{content}quizzes: []\n"
+        )
+    }
+
+    fn assert_validation(spec: &str, needle: &str) {
+        let (paths, slug) = testutil::setup();
+        let err = create(&paths, &slug, spec).unwrap_err();
+        let CarpenterError::ValidationError(msg) = err else {
+            panic!("expected ValidationError, got {err}");
+        };
+        assert!(msg.contains(needle), "{msg}");
+    }
+
+    #[test]
+    fn create_renders_mermaid_as_one_fenced_markdown_cell() {
+        let (paths, slug) = testutil::setup();
+        let bare = "          graph TD\n            A --> B\n";
+        create(&paths, &slug, &mermaid_spec(bare)).unwrap();
+        let nb_path = lesson_dir(&paths, &slug, "trees", 1).join("lesson.ipynb");
+        let nb = read_nb(&nb_path);
+        let cells = managed_cells(&nb, "section-mermaid");
+        assert_eq!(cells.len(), 1);
+        let (_, cell) = cells[0];
+        assert_eq!(cell["cell_type"], json!("markdown"));
+        assert_eq!(cell["metadata"]["snippet_id"], json!("sn2"));
+        let source = cell["source"].as_str().unwrap();
+        assert_eq!(source.matches("```mermaid").count(), 1);
+        assert_eq!(source, "```mermaid\ngraph TD\n  A --> B\n```\n");
+        let Data::LessonGet { sections, .. } = get(&paths, &slug, "trees").unwrap() else {
+            panic!("LessonGet");
+        };
+        assert_eq!(sections[0].snippets[1].kind, "mermaid");
+        assert!(sections[0].snippets[1].content.contains("graph TD"));
+        assert!(!sections[0].snippets[1].content.contains("```mermaid"));
+    }
+
+    #[test]
+    fn create_does_not_double_fence_pre_fenced_mermaid() {
+        let (paths, slug) = testutil::setup();
+        let pre = "          ```mermaid\n          graph TD\n            A --> B\n          ```\n";
+        create(&paths, &slug, &mermaid_spec(pre)).unwrap();
+        let nb = read_nb(&lesson_dir(&paths, &slug, "trees", 1).join("lesson.ipynb"));
+        let source = managed_cells(&nb, "section-mermaid")[0].1["source"]
+            .as_str()
+            .unwrap();
+        assert_eq!(source.matches("```mermaid").count(), 1);
+        assert!(source.contains("graph TD"));
+    }
+
+    #[test]
+    fn create_rejects_bad_mermaid() {
+        let opener = "title: x\nsections:\n  - title: s\n    snippets:\n      - kind: markdown\n        content: hi\n";
+        let empty =
+            format!("{opener}      - kind: mermaid\n        content: \"  \"\nquizzes: []\n");
+        assert_validation(&empty, "must be non-empty");
+        let unknown = format!("{opener}      - kind: diagram\n        content: x\nquizzes: []\n");
+        assert_validation(&unknown, "markdown|code|mermaid");
+        let python_fence = format!(
+            "{opener}      - kind: mermaid\n        content: |\n          ```python\n          graph TD\n          ```\nquizzes: []\n"
+        );
+        assert_validation(&python_fence, "single ```mermaid fence");
+        let two = format!(
+            "{opener}      - kind: mermaid\n        content: |\n          ```mermaid\n          graph TD\n          ```\n          ```mermaid\n          graph LR\n          ```\nquizzes: []\n"
+        );
+        assert_validation(&two, "single ```mermaid fence");
+        let first = "title: x\nsections:\n  - title: s\n    snippets:\n      - kind: mermaid\n        content: graph TD\nquizzes: []\n";
+        assert_validation(first, "snippets[0] must be markdown");
+    }
+
+    #[test]
+    fn sync_regenerates_mermaid_and_reanchors_per_snippet() {
+        let (paths, slug) = testutil::setup();
+        let spec = "title: Trees\nslug: trees\norder: 1\nsections:\n  - title: Shape\n    snippets:\n      - kind: markdown\n        content: \"# Trees\"\n      - kind: mermaid\n        content: |\n          graph TD\n            A --> B\n      - kind: mermaid\n        content: |\n          graph LR\n            C --> D\nquizzes: []\n";
+        create(&paths, &slug, spec).unwrap();
+        let nb_path = lesson_dir(&paths, &slug, "trees", 1).join("lesson.ipynb");
+        let mut nb = read_nb(&nb_path);
+        let mermaids = managed_cells(&nb, "section-mermaid");
+        assert_eq!(mermaids.len(), 2);
+        let (i, _) = mermaids[0];
+        nb["cells"].as_array_mut().unwrap().insert(
+            i + 1,
+            json!({"cell_type": "markdown", "metadata": {}, "source": "my note\n"}),
+        );
+        nb["cells"][i]["source"] = json!("defaced\n");
+        std::fs::write(&nb_path, nb.to_string()).unwrap();
+
+        let Data::LessonSync { conflicts, .. } = sync(&paths, &slug, "trees", false).expect("sync")
+        else {
+            panic!();
+        };
+        assert!(conflicts.is_empty(), "{conflicts:?}");
+        let after = read_nb(&nb_path);
+        let mermaids = managed_cells(&after, "section-mermaid");
+        assert_eq!(mermaids.len(), 2);
+        let (i, cell) = mermaids[0];
+        assert_eq!(
+            cell["source"].as_str().unwrap(),
+            "```mermaid\ngraph TD\n  A --> B\n```\n"
+        );
+        assert_eq!(after["cells"][i + 1]["source"], json!("my note\n"));
+        assert_eq!(
+            mermaids[1].1["source"].as_str().unwrap(),
+            "```mermaid\ngraph LR\n  C --> D\n```\n"
+        );
     }
 }

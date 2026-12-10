@@ -9,7 +9,10 @@ use crate::models::venv::Package;
 use crate::models::Data;
 
 /// The canonical base deps installed into every course venv.
-pub const BASE_DEPS: &[&str] = &["jupyterlab", "nbconvert", "nbclient", "ipykernel"];
+///
+/// `jupyterlab>=4.1` is the floor that renders mermaid fences in markdown
+/// cells ([adr/029](../../docs/adr/029-mermaid-fences.md)).
+pub const BASE_DEPS: &[&str] = &["jupyterlab>=4.1", "nbconvert", "nbclient", "ipykernel"];
 
 fn require_venv(paths: &Paths, course: &str) -> Result<(), CarpenterError> {
     if !paths.course(course).join(".venv").exists() {

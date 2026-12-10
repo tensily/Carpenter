@@ -10,7 +10,7 @@ deps for every execution path:
 ```
 carpenter venv create [--python 3.12]
   → uv venv --python <ver>
-  → write pyproject.toml (base deps — canonical list in specs/22: jupyterlab, nbconvert, nbclient, ipykernel)
+  → write pyproject.toml (base deps — canonical list in specs/22: jupyterlab>=4.1, nbconvert, nbclient, ipykernel)
   → uv sync            # creates .venv + uv.lock
 ```
 - Produces `courses/<slug>/{pyproject.toml, uv.lock, .venv/}`.
@@ -18,6 +18,9 @@ carpenter venv create [--python 3.12]
   (re-run `venv sync` to update).
 - `venv sync` → `uv sync`; `venv add <pkg>` → `uv add`; `venv list` → `uv pip list`.
 - Contracts: [specs/22-venv.md](../specs/22-venv.md).
+- `jupyterlab>=4.1` is the mermaid floor ([adr/029](../adr/029-mermaid-fences.md)):
+  opening `lesson.ipynb` in that Lab draws a `kind: mermaid` fence. Execution
+  skips the cell (it is markdown).
 
 ## `lesson execute` (force-run the notebook)
 Re-runs a lesson's notebook end-to-end to capture any missed cell outputs:

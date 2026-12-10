@@ -197,7 +197,7 @@ fn lesson_spec_entry() -> SpecEntry {
              | title | string | required |\n\
              | slug | string? | derived from title if absent |\n\
              | order | int? | appended (max+1) if absent |\n\
-             | sections[].snippets | `{{kind, content}}`[] | required; **`snippets[0].kind == \"markdown\"`**; each renders one cell |\n\
+             | sections[].snippets | `{{kind, content}}`[] | required; `kind` ∈ markdown\\|code\\|mermaid; **`snippets[0].kind == \"markdown\"`**; `mermaid` is bare diagram source or one fence, rendered as a markdown cell (JupyterLab ≥ 4.1; [adr/029](../adr/029-mermaid-fences.md)) |\n\
               | sections[].practice / quizzes | Checkable[] | array index ⇒ `ord` |\n\
               | cases[].compare | enum | `exact`(default) \\| `sorted` \\| `set` |\n\
               | cases[].args | array | default `[]` |\n\

@@ -33,7 +33,8 @@ pub struct LessonSpec {
 pub struct SectionSpec {
     /// Section title.
     pub title: String,
-    /// Snippets; `snippets[0].kind == "markdown"` (enforced).
+    /// Snippets; `snippets[0].kind == "markdown"` (enforced). Later snippets
+    /// may be `markdown`, `code`, or `mermaid`.
     pub snippets: Vec<SnippetSpec>,
     /// Practice items under this section.
     #[serde(default)]
@@ -43,9 +44,9 @@ pub struct SectionSpec {
 /// One snippet (renders as one cell).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SnippetSpec {
-    /// `markdown` | `code`.
+    /// `markdown` | `code` | `mermaid`.
     pub kind: String,
-    /// Cell source.
+    /// Cell source. For `mermaid`, bare diagram source or one mermaid fence.
     pub content: String,
 }
 
@@ -106,7 +107,7 @@ pub struct LessonCounts {
 pub struct SnippetOut {
     /// id (e.g. `sn1`).
     pub id: String,
-    /// `markdown` | `code`.
+    /// `markdown` | `code` | `mermaid`.
     pub kind: String,
     /// cell source.
     pub content: String,
