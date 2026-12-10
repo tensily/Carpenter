@@ -1981,6 +1981,7 @@ canonical order:
 | opening story | first section, markdown snippet | a concrete vignette ending in the question the lesson answers |
 | the concept | second section, markdown snippet | the lesson's building block defined from scratch: **what it is** (minimal formula, every symbol named), **how it works** (a worked example in real numbers), **where it's used** (2–4 domains, one outside the course's home field), **why it's a building block** (what later lessons stand on it) |
 | teaching sections | following sections | mechanics, formulas, pitfalls — each closes with a `**Think:**` prompt before its practice (guess before you compute) |
+| foundation walk | the section immediately before each practice, and before a quiz whose operation differs | how to read the new idea — every symbol named, including the empty or zero case — then a step-by-step walk of the same operation on an analogous input that is not a graded case. When the operation is code, the walk is a `kind: code` cell whose helper is not the graded function. A conclusion with no walk is context, not a foundation |
 | the moral | last section, markdown snippet | 2–3 sentences tying story → concept; never reveals a solution |
 
 Discipline:
@@ -1992,6 +1993,10 @@ Discipline:
   Worked examples use *analogous* numbers, not the graded ones; the answer key
   lives only in the `solution:` fields, which `lesson verify` locks and the
   rendered notebook never shows.
+- **Foundation, not context** — before a practice or quiz, walk the method
+  step by step on an analogous input. A prose conclusion with no walk is not
+  enough. When the operation is code, the runnable helper is not named the
+  graded function, and it does not use a graded case.
 - **One concept per lesson** — story, concept, practice, and quiz all point at
   the same building block.
 
