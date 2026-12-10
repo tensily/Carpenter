@@ -5,7 +5,7 @@ course_meta (1 row; mirrors course.json)   <-- distinct from `goals` rows
   │
   ├──< lessons (slug, ordered; status derived from pass_or_fail+skip)
   │      │
-  │      ├──< sections (ordered; snippets: markdown+code -> cells)
+  │      ├──< sections (ordered; snippets: markdown+code+mermaid -> cells)
   │      │      │
   │      │      └──< practice (Checkable; pass_or_fail, last_check, skip)
   │      │             │

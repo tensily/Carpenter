@@ -35,7 +35,7 @@ CREATE TABLE sections (
   id        TEXT PRIMARY KEY,             -- s1, s2, ...
   lesson_id TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
   title     TEXT NOT NULL,
-  snippets  TEXT NOT NULL DEFAULT '[]',   -- JSON [{id, kind(markdown|code), content}, …]
+  snippets  TEXT NOT NULL DEFAULT '[]',   -- JSON [{id, kind(markdown|code|mermaid), content}, …]
                                           -- rule (app-enforced): snippets[0].kind == 'markdown'
   ord       INTEGER NOT NULL
 );

@@ -8,6 +8,7 @@ managed cell tagged `metadata.managed`:
 | Lesson title | `managed=title, lesson_id` | regenerated from `lessons.title` |
 | Skip config | `managed=skip-config, lesson_id` | regenerated from `lessons.skip` + child `skip` columns; read-only `is_skipped(target)` the learner/agent may call (delegates to the helper) |
 | Section markdown snippet | `managed=section-md, section_id, snippet_id` | regenerated from snippet `content` |
+| Section mermaid snippet | `managed=section-mermaid, section_id, snippet_id` | regenerated from snippet `content`, wrapped in one mermaid fence ([adr/029](../adr/029-mermaid-fences.md)) |
 | Section code snippet | `managed=section-code, section_id, snippet_id` | regenerated from snippet `content` |
 | Question markdown | `managed=question-md, practice_id` *or* `quiz_id`, `lesson_id` | regenerated from the stub's `prompt` (omitted when the prompt is empty) |
 | Practice stub | `managed=practice-stub, practice_id, scaffold_hash` | preserve if learner edited |
@@ -16,7 +17,8 @@ managed cell tagged `metadata.managed`:
 | Learner cell | (no tag) | always preserved |
 
 Render order: skip-config cell → lesson title → section cells in array order
-(md→markdown, code→code; `snippets[0]` is always markdown) → practice question
+(md→markdown, code→code, mermaid→one mermaid fence in a markdown cell;
+`snippets[0]` is always markdown) → practice question
 markdown + stubs + checks → quiz question markdown + stubs + checks. The
 question markdown cell carries the full prompt verbatim (markdown allowed) and
 is the learner-facing copy; the stub comments every prompt line (`# ` per

@@ -8,7 +8,7 @@ Authored YAML consumed by `lesson create --spec -` / `lesson update --spec -`.
 | title | string | required |
 | slug | string? | derived from title if absent |
 | order | int? | appended (max+1) if absent |
-| sections[].snippets | `{kind, content}`[] | required; **`snippets[0].kind == "markdown"`**; each renders one cell |
+| sections[].snippets | `{kind, content}`[] | required; `kind` ∈ markdown\|code\|mermaid; **`snippets[0].kind == "markdown"`**; `mermaid` is bare diagram source or one fence, rendered as a markdown cell (JupyterLab ≥ 4.1; [adr/029](../adr/029-mermaid-fences.md)) |
 | sections[].practice / quizzes | Checkable[] | array index ⇒ `ord` |
 | cases[].compare | enum | `exact`(default) \| `sorted` \| `set` |
 | cases[].args | array | default `[]` |
@@ -70,3 +70,13 @@ quizzes:
         expected: 3
 ```
 <!-- END GENERATED -->
+
+## Mermaid snippets
+
+`kind: mermaid` is optional and cannot be `snippets[0]`. Content is bare diagram
+source, or exactly one mermaid fence with a non-empty body. Render wraps bare
+source in one fence and does not double-wrap a fence already present. The cell
+is markdown (`managed=section-mermaid`) and is regenerated on sync like other
+section cells. JupyterLab ≥ 4.1 — the course venv floor — draws the fence when
+the notebook is opened. The cell is not executed by `lesson execute` or
+`quiz run`. See [adr/029](../adr/029-mermaid-fences.md).

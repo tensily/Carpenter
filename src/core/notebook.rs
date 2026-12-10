@@ -2,7 +2,9 @@
 //!
 //! Render order: skip-config → title → section cells (snippets, then question
 //! markdown + practice stubs + checks) → question markdown + quiz stubs +
-//! checks. Every managed cell is tagged with
+//! checks. A mermaid snippet renders as a markdown cell with one mermaid fence
+//! (JupyterLab >= 4.1 draws it on open; the cell is not executed). Every managed
+//! cell is tagged with
 //! `metadata.managed` (+ id siblings); untagged learner cells are preserved by
 //! sync (P5). `scaffold_hash` is the FNV-1a of the canonical scaffold string and
 //! lives only in cell metadata (never the DB).
@@ -75,6 +77,46 @@ pub fn question_source(prompt: &str) -> String {
     format!("{}\n", prompt.trim_end())
 }
 
+/// Whether `content` is exactly one mermaid fence with a non-empty body.
+///
+/// The opening line must be a mermaid info-string and nothing else, the closing
+/// line a bare fence, with nothing before or after. A body line that itself
+/// opens a fence is a second fence, not a single one.
+pub fn is_single_mermaid_fence(content: &str) -> bool {
+    let trimmed = content.trim();
+    let mut lines = trimmed.lines();
+    let Some(open) = lines.next() else {
+        return false;
+    };
+    if open.trim() != "```mermaid" {
+        return false;
+    }
+    let rest: Vec<&str> = lines.collect();
+    if rest.len() < 2 || rest.last().map(|l| l.trim()) != Some("```") {
+        return false;
+    }
+    let body = &rest[..rest.len() - 1];
+    if body.iter().any(|l| l.trim_start().starts_with("```")) {
+        return false;
+    }
+    body.iter().any(|l| !l.trim().is_empty())
+}
+
+/// Markdown-cell source for a `kind: mermaid` snippet.
+///
+/// Bare diagram source is wrapped in one fence. Content that is already a
+/// single fence is kept (trailing newline normalized) so render is idempotent.
+/// JupyterLab ≥ 4.1 renders that fence; the cell stays markdown so notebook
+/// execution skips it.
+pub fn mermaid_source(content: &str) -> String {
+    let trimmed = content.trim();
+    if is_single_mermaid_fence(trimmed) {
+        format!("{trimmed}\n")
+    } else {
+        format!("```mermaid\n{trimmed}\n```\n")
+    }
+}
+
 fn md_cell(source: &str, managed: Value) -> Value {
     json!({"cell_type": "markdown", "metadata": managed, "source": source})
 }
@@ -132,15 +174,20 @@ pub fn render_notebook(conn: &Connection, lesson_id: &str) -> Result<Value, Carp
 
     for sec in &sections {
         for sn in parse_snippets(&sec.snippets) {
+            let managed_tag = match sn.kind.as_str() {
+                "code" => "section-code",
+                "mermaid" => "section-mermaid",
+                _ => "section-md",
+            };
             let managed = json!({
-                "managed": if sn.kind == "code" { "section-code" } else { "section-md" },
+                "managed": managed_tag,
                 "section_id": sec.id,
                 "snippet_id": sn.id,
             });
-            if sn.kind == "code" {
-                cells.push(code_cell(&sn.content, managed));
-            } else {
-                cells.push(md_cell(&sn.content, managed));
+            match sn.kind.as_str() {
+                "code" => cells.push(code_cell(&sn.content, managed)),
+                "mermaid" => cells.push(md_cell(&mermaid_source(&sn.content), managed)),
+                _ => cells.push(md_cell(&sn.content, managed)),
             }
         }
         for p in db::list_practice(conn, &sec.id)? {
@@ -209,7 +256,7 @@ fn meta_str(cell: &Value, key: &str) -> Option<String> {
 /// A stable identity key for a managed cell (anchors learner cells on sync).
 pub fn managed_key(cell: &Value, mtype: &str) -> String {
     match mtype {
-        "section-md" | "section-code" => format!(
+        "section-md" | "section-code" | "section-mermaid" => format!(
             "{mtype}:{}:{}",
             meta_str(cell, "section_id").unwrap_or_default(),
             meta_str(cell, "snippet_id").unwrap_or_default()
@@ -477,5 +524,34 @@ mod tests {
         assert_eq!(managed_key(&q1, "question-md"), "question-md::p1");
         assert_ne!(kp1, managed_key(&p2, "question-md"));
         assert_ne!(kp1, managed_key(&q1, "question-md"));
+    }
+
+    #[test]
+    fn mermaid_source_wraps_bare_and_is_idempotent() {
+        let bare = "graph TD\n  A --> B";
+        let once = mermaid_source(bare);
+        assert_eq!(once, "```mermaid\ngraph TD\n  A --> B\n```\n");
+        assert_eq!(mermaid_source(&once), once);
+        assert_eq!(once.matches("```mermaid").count(), 1);
+        let pre = "```mermaid\ngraph TD\n  A --> B\n```\n";
+        assert_eq!(mermaid_source(pre), once);
+        assert!(is_single_mermaid_fence(pre));
+        assert!(!is_single_mermaid_fence(bare));
+        assert!(!is_single_mermaid_fence("```python\ngraph TD\n```"));
+        assert!(!is_single_mermaid_fence("```mermaid\n```"));
+        assert!(!is_single_mermaid_fence(
+            "```mermaid\ngraph TD\n```\n```mermaid\ngraph TD\n```"
+        ));
+    }
+
+    #[test]
+    fn managed_key_distinguishes_mermaid_cells() {
+        let a = json!({"metadata": {"managed": "section-mermaid", "section_id": "s1", "snippet_id": "sn2"}});
+        let b = json!({"metadata": {"managed": "section-mermaid", "section_id": "s1", "snippet_id": "sn3"}});
+        assert_ne!(
+            managed_key(&a, "section-mermaid"),
+            managed_key(&b, "section-mermaid")
+        );
+        assert_eq!(managed_key(&a, "section-mermaid"), "section-mermaid:s1:sn2");
     }
 }
