@@ -40,7 +40,7 @@ const INTAKE: &str = "Before any carpenter command, interview the user and **agr
 const WORKFLOW: &str = "0. **Learner intake** — run the interview in the next section and agree on the course goal. Do NOT call `course create` until the user approves it.\n1. `carpenter course create` scaffolds a course (goal shaped by the intake).\n2. **Content walkthrough** — run the Q&A in the next section with the user and get explicit confirmation of the lesson outline. Do NOT call `lesson create` until the user approves the outline.\n3. `carpenter lesson verify` locks the answer key, then `lesson create` authors each lesson (renders a notebook + a verification-only helper). Lessons must exist before confirm.\n4. `carpenter plan create`, then `plan confirm`, linking lessons that already exist. Confirming first is an error.\n5. The learner fills practice/quiz stubs; `carpenter quiz run` / `lesson execute` score them live.\n6. Use `progress`, `notes`, `skip`, `bug`, and `feature` to track and refine.";
 
 /// Authored pedagogy.
-const PEDAGOGY: &str = "One concept per lesson. Practice is attached to its teaching section; quizzes assess at the end. State is live only (no attempt history) — a verification-only helper writes `pass_or_fail`/`last_check` on each check. Skipped items are excluded from status derivation. Notes capture gaps, mistakes, strengths, patterns, and progress.";
+const PEDAGOGY: &str = "One concept per lesson. Practice is attached to its teaching section; quizzes assess at the end. State is live only (no attempt history) — a verification-only helper writes `pass_or_fail`/`last_check` on each check. Skipped items are excluded from status derivation. Notes capture gaps, mistakes, strengths, patterns, and progress. When a diagram clarifies structure the prose cannot (a tree, graph, call flow, state machine, or algorithm steps), add a `kind: mermaid` snippet after the opening markdown — skip diagrams that only decorate. The learner sees it by opening the notebook in the course JupyterLab (>= 4.1 renders the fence); do not put the diagram in a code cell.";
 
 /// Authored content-walkthrough checklist. Runs after `course create` and before
 /// any `lesson create`. `plan confirm` is after the lessons exist — do not confirm
@@ -336,6 +336,14 @@ mod tests {
         assert!(
             s.contains("YAML"),
             "walkthrough must steer to YAML spec authoring"
+        );
+        assert!(
+            s.contains("kind: mermaid"),
+            "pedagogy must tell the agent when to author a mermaid snippet"
+        );
+        assert!(
+            s.contains("do not put the diagram in a code cell"),
+            "pedagogy must keep diagrams as markdown fences, not executed cells"
         );
         assert!(
             !s.contains("throwaway script"),

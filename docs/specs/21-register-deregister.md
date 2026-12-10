@@ -7,7 +7,7 @@ Global scope only.
 <!-- BEGIN GENERATED -->
 | cmd | input | `data` (ok) |
 |-----|-------|-------------|
-| `self register [--print-skill]` | no flags (opencode is the only agent app) | `{"app":"opencode","path":"~/.config/opencode/skills/carpenter/SKILL.md","version":"0.13.0","installed":true}` — writes `SKILL.md` + merges `"skill":{"carpenter":"allow"}` into `opencode.json` |
+| `self register [--print-skill]` | no flags (opencode is the only agent app) | `{"app":"opencode","path":"~/.config/opencode/skills/carpenter/SKILL.md","version":"0.14.0","installed":true}` — writes `SKILL.md` + merges `"skill":{"carpenter":"allow"}` into `opencode.json` |
 | `self register --print-skill` | --print-skill | `{"skill":"…"}` — prints the rendered `SKILL.md` bytes; no filesystem change |
 | `self deregister [--yes]` | --yes skips the confirmation plan | `{"app":"opencode","path":"~/.config/opencode/skills/carpenter/SKILL.md","removed":true}` — removes `SKILL.md` (+ dir if empty) + the `carpenter` allow key; `NotFound` if absent |
 <!-- END GENERATED -->

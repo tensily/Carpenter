@@ -28,7 +28,7 @@ pub mod examples {
                     python: String::from("3.12"),
                     path: String::from("<root>/courses/ds/.venv"),
                     deps: vec![
-                        String::from("jupyterlab"),
+                        String::from("jupyterlab>=4.1"),
                         String::from("nbconvert"),
                         String::from("nbclient"),
                         String::from("ipykernel"),

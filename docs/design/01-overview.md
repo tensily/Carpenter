@@ -12,7 +12,7 @@ Course
  ├─ Plan (course)           bullet goals -> linked lessons
  └─ Lesson                  = one rendered notebook; ordered roadmap
      ├─ Plan (lesson)
-     ├─ Section             teaching (markdown + code snippets -> cells)
+     ├─ Section             teaching (markdown + code + mermaid snippets -> cells)
      │   └─ Practice        fill-in function (the "practice session")
      │       └─ TestCase*
      └─ Quiz                assessment function (end of notebook)

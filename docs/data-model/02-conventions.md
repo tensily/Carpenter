@@ -22,8 +22,10 @@
   `covered_by`, `sections.snippets`) stored as `TEXT` (JSON); parsed and queried
   in Rust via `serde_json` — no SQLite JSON1 functions.
 - **Section snippets:** ordered `[{id, kind, content}]` where `kind ∈
-  {markdown, code}`; `snippets[0].kind` must be `markdown` (app-enforced — can't
-  CHECK inside a JSON array). Each snippet renders as one notebook cell.
+  {markdown, code, mermaid}`; `snippets[0].kind` must be `markdown` (app-enforced
+  — can't CHECK inside a JSON array). Each snippet renders as one notebook cell.
+  `mermaid` is stored as authored (bare source or one fence) and rendered as a
+  markdown cell with one mermaid fence ([adr/029](../adr/029-mermaid-fences.md)).
 - **Timestamps:** ISO-8601 UTC strings, suffix `Z`, no fractional seconds
   (`2026-08-09T14:30:00Z`) — lexicographically sortable for `ORDER BY ts`.
 - **Ordering:** `ord INTEGER`; rendered/queried `ORDER BY ord`. From authored specs,
