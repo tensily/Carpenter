@@ -58,8 +58,10 @@ carpenter -c linalg-for-ml venv add numpy
 carpenter -c linalg-for-ml lesson create --spec <lesson-spec>.yaml
 ```
 
-`<lesson-spec>.yaml` — a minimal one-section lesson (the full spec shape lives at
-`docs/examples/lesson/create.md`):
+`<lesson-spec>.yaml` — a minimal one-section lesson, enough to show the
+command. It is not a finished lesson: the floor (four practices, two quizzes,
+`$` / `$$` math) is `self-contained-lesson.md`. The field shape lives at
+`docs/examples/lesson/create.md`:
 ```yaml
 title: "Vectors: A Computational Refresher"
 slug: vectors-refresher

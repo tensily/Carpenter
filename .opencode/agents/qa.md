@@ -165,9 +165,14 @@ exposure), their constraints (time, pace, lesson appetite). Propose the course
 `goal` from the answers and get sign-off **before `course create`**.
 
 The `carpenter` skill defines **THE CARPENTER WAY** — fixed: one concept per
-lesson; practice attached to its teaching section; a quiz at the end; grading is
-exact-compare, plain-Python outputs rounded to 8 decimals, deterministic cases;
-the answer key is locked with `lesson verify`. **Never ask about any of that.**
+lesson; notebook math is `$...$` / `$$...$$` (never `\(...\)`); four practices
+on that concept (direct, a failing wrong reading, an invariance, a case study)
+each with at least three cases; two quizzes that recombine rather than repeat;
+practice attached to its teaching section; grading is exact-compare,
+plain-Python outputs rounded to 8 decimals, deterministic cases; the answer
+key is locked with `lesson verify`. **Never ask about any of that.** A lesson
+that is one function and a fact sheet is a gap against the skill, not a
+passing corpus.
 
 Apply the remaining dynamic questions to *content* alone — level/depth, the
 application domain, scope (lesson count), topic emphasis. Then propose the

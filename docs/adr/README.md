@@ -33,3 +33,4 @@ sequence are retired decisions (not listed). Read topically; start with the inde
 | 027 | [027-install-identity-from-binary-stem.md](027-install-identity-from-binary-stem.md) | install identity = binary stem: branch-tagged installs isolate binary, data dir, and skill (`scripts/install-branch.sh`) |
 | 028 | [028-terminal-ui.md](028-terminal-ui.md) | terminal UI: ratatui `carpenter tui` behind the `tui` feature, dev-first rollout, stderr rendering, in-process command reuse |
 | 029 | [029-mermaid-fences.md](029-mermaid-fences.md) | diagram snippets render as mermaid fences in markdown cells |
+| 030 | [030-notebook-math-and-practice-floor.md](030-notebook-math-and-practice-floor.md) | `$`/`$$` notebook math; four practices and two quizzes per lesson |

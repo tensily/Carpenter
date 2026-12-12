@@ -3,7 +3,8 @@
 How authored prompts reach the learner: every practice/quiz with a non-empty
 prompt renders a managed markdown cell (`managed=question-md` + the owning
 `practice_id`/`quiz_id`) directly above its stub, carrying the full prompt
-verbatim — markdown allowed, so `$$` math and backticks live there. The stub
+verbatim — markdown allowed, so `$` / `$$` math and backticks live there.
+Never `\(...\)` or `\[...\]` in a prompt: Jupyter eats the backslash. The stub
 itself comments every prompt line (blank lines become a bare `#`) so the
 scaffold stays valid Python; an empty prompt renders no question cell and no
 comment at all. On sync the question cells regenerate wholesale while
