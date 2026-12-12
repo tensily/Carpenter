@@ -23,6 +23,10 @@ markdown + stubs + checks → quiz question markdown + stubs + checks. The
 question markdown cell carries the full prompt verbatim (markdown allowed) and
 is the learner-facing copy; the stub comments every prompt line (`# ` per
 line), so the scaffold is valid Python even for multi-line prompts.
+Jupyter renders `$...$` and `$$...$$`; a single-backslash `\(...\)` or
+`\[...\]` is eaten by the markdown parser and shows as raw TeX. Author those
+dollar delimiters. Render copies markdown through unchanged — it does not
+rewrite delimiters ([adr/030](../adr/030-notebook-math-and-practice-floor.md)).
 `canonical_scaffold`/`scaffold_hash` cover only the stub source, so existing
 notebooks never conflict because of the question cell — it is regenerated
 wholesale on sync, like any other non-stub managed cell.

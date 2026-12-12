@@ -7,7 +7,8 @@ carpenter lesson new --out lesson.yaml
 No course context required (`-c` omitted). Prints a YAML template to stdout by
 default; `--out <FILE>` writes it. Block scalars (`|`) keep multi-line
 `content`/`solution` as-is (no `\n` escaping); signatures are quoted (they end
-in `:`).
+in `:`). Notebook math in `content` and `prompt` is `$...$` and `$$...$$`.
+Do not write `\(...\)` or `\[...\]`.
 ```yaml
 title: <lesson title>
 slug: <lesson-slug>          # optional; derived from title if omitted
