@@ -739,6 +739,8 @@ pub fn verify(
 const LESSON_TEMPLATE: &str = r#"# carpenter lesson spec (YAML; docs/specs/03-lesson-spec.md, adr/014).
 # Quote any value containing ':' (signatures always do). Block scalars (|)
 # keep multi-line markdown/code as-is — no \n escaping.
+# Notebook math: $inline$ and $$display$$ on its own line.
+# Never \( \) or \[ \] — Jupyter's markdown parser eats the backslash.
 title: <lesson title>
 slug: <lesson-slug>          # optional; derived from title if omitted
 # order: 1                   # optional; appended (max+1) if omitted
@@ -749,7 +751,8 @@ sections:
         content: |
           ## Heading
 
-          Prose here. LaTeX works: $$a^2 + b^2 = c^2$$
+          Prose here. Inline $a^2 + b^2$. Display, own line:
+          $$a^2 + b^2 = c^2$$
       - kind: code
         content: |
           import numpy as np

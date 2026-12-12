@@ -71,6 +71,18 @@ quizzes:
 ```
 <!-- END GENERATED -->
 
+## Notebook markdown
+
+Section markdown and prompts are copied into markdown cells unchanged. Jupyter
+renders inline math as `$...$` and display math as `$$...$$` on its own line.
+`\(...\)` and `\[...\]` are not safe: the markdown parser consumes the
+backslash. `\begin{align}` / `\begin{equation}` belong inside `$$`.
+
+How many practices a lesson carries is authoring discipline, not a field in
+this table. The floor (four practices, two recombining quizzes, a case study
+that is a graded function) lives in the skill's Pedagogy and in
+`examples/self-contained-lesson.md`.
+
 ## Mermaid snippets
 
 `kind: mermaid` is optional and cannot be `snippets[0]`. Content is bare diagram
