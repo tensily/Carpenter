@@ -1958,12 +1958,13 @@ learner owns filled stubs and their own untagged cells
 ### Author a pedagogically complete lesson
 
 A lesson that teaches itself: every notebook carpenter renders should be
-self-contained — it opens with a story that motivates the concept, defines the
-concept from scratch, teaches the mechanics, and closes with the moral — before
-any practice or quiz appears. This scenario authors one such lesson end-to-end:
-lock the answer key, create the lesson, and verify the notebook runs clean.
-Running example: a convolution lesson in the `signals` course (assumed to exist
-with its venv from here on; `build-a-course.md` scaffolds both).
+self-contained. The first sentence says what the thing is. A term is defined
+when it is first used. One walk-through, on numbers that are not graded, comes
+before any practice or quiz. There is no opening story and no closing moral.
+This scenario authors one such lesson end-to-end: lock the answer key, create
+the lesson, and verify the notebook runs clean. Running example: a convolution
+lesson in the `signals` course (assumed to exist with its venv from here on;
+`build-a-course.md` scaffolds both).
 
 The fenced ` ```sh ` blocks below are the real flow; the ` ```yaml ` blocks are
 the specs and the ` ```json ` blocks are the result envelopes. (Only the `sh`
@@ -1978,22 +1979,24 @@ canonical order:
 
 | notebook cell | spec location | what it carries |
 |---|---|---|
-| opening story | first section, markdown snippet | a concrete vignette ending in the question the lesson answers |
-| the concept | second section, markdown snippet | the lesson's building block defined from scratch: **what it is** (minimal formula, every symbol named), **how it works** (a worked example in real numbers), **where it's used** (2–4 domains, one outside the course's home field), **why it's a building block** (what later lessons stand on it) |
-| teaching sections | following sections | mechanics, formulas, pitfalls — each closes with a `**Think:**` prompt before its practice (guess before you compute) |
-| the moral | last section, markdown snippet | 2–3 sentences tying story → concept; never reveals a solution |
+| what it is | first section, markdown snippet | plain sentences. The first sentence names the thing. Define each term in the sentence where you first use it. No story, no metaphor |
+| one walk-through | next section | one example in real numbers that are not a graded case. A `kind: mermaid` snippet only when the shape is the point |
+| the exercise | practice on that section, quizzes at the end | the contract: input, output, edge cases. An early practice may name the idea in plain words. A later quiz does not restate the method |
 
 Discipline:
 
 - **Self-containment** — the lesson may not assume an external lecture: every
   building block and every invoked tool (`np.convolve`, `signal.lfilter`, …)
   gets a plain-language line at point of use.
+- **Plain language** — complete sentences. Do not label sections "What it is /
+  How it works / Where it's used / Why it's a building block". Do not close
+  with a moral. Do not use jargon the learner has not been taught.
 - **Guide-don't-give** — teaching prose never states a practice/quiz answer.
   Worked examples use *analogous* numbers, not the graded ones; the answer key
   lives only in the `solution:` fields, which `lesson verify` locks and the
   rendered notebook never shows.
-- **One concept per lesson** — story, concept, practice, and quiz all point at
-  the same building block.
+- **One concept per lesson** — the definition, the walk-through, the practice,
+  and the quiz all point at the same idea.
 
 #### 1. Create the venv (once per course)
 
@@ -2011,67 +2014,40 @@ carpenter -c signals lesson verify --spec <lesson-spec>.yaml
 
 `<lesson-spec>.yaml`:
 ```yaml
-title: "Convolution: the system's fingerprint"
+title: Convolution
 slug: convolution-basics
 sections:
-  - title: The canyon always answers the same way
+  - title: Overlap, then add
     snippets:
       - kind: markdown
         content: |
-          Yodel into a canyon — or clap in a stairwell — and the wall replies
-          with the same echo pattern every time: shout louder and it scales,
-          shout later and it shifts. The echo pattern is the canyon's
-          fingerprint, and everything you ever hear back is your voice stamped
-          with it.
-
-          An LTI system is that canyon. This lesson is about the stamping
-          operation — convolution — and the one recording that predicts every
-          reply: the impulse response.
-  - title: What convolution is
-    snippets:
-      - kind: markdown
-        content: |
-          **What it is —** Convolution answers: "a burst that happened *then*
-          is still ringing *now* — by how much?" For each output time n, flip
-          the impulse response h, slide it to n, multiply with the input x
-          point by point, and sum the overlaps:
+          Convolution combines two sequences. For each output index n, flip
+          the second sequence, slide it so it lines up at n, multiply the
+          overlapping samples, and add those products:
 
           $$y[n] = \sum_k x[k]\,h[n-k]$$
 
-          **How it works —** x = [1, 2], h = [1, 1]: y[0] = 1·1 = 1;
-          y[1] = 2·1 + 1·1 = 3; y[2] = 2·1 = 2. So [1, 2] ∗ [1, 1] = [1, 3, 2]
-          — the input, smeared over three samples instead of two.
-
-          **Where it's used —** room reverb (each wall reflection is a tap of
-          h); image blur and sharpening (the same sum in two dimensions); the
-          probability of a sum of two independent quantities; moving averages
-          in economics; the convolution layers of machine vision.
-
-          **Why it's a building block —** h *is* the entire system: measure it
-          once and convolution predicts the output to every possible input,
-          forever. And in the frequency domain convolution becomes plain
-          multiplication — the fact that makes filters designable at all.
-  - title: Flip, slide, sum
+          x is the input. h is the impulse response: what the system does to a
+          single 1. n is the output index. k runs over the samples that
+          overlap at that index. A missing sample is 0.
+  - title: One short pair
     snippets:
       - kind: markdown
         content: |
-          The sum above is mechanical: flip h, slide it to position n,
-          multiply the overlaps, add them. An input of length N convolved with
-          a response of length M smears into a longer output — **Think:**
-          before the practice below, at how many positions can at least one
-          product land? Sketch the overlaps for N = 4, M = 3 in the margin
-          first, then let the cell confirm you.
+          Take x = [1, 2] and h = [1, 1]. These numbers are not an exercise.
+
+          At n = 0 the only overlap is 1·1, so y[0] = 1.
+          At n = 1 the overlaps are 2·1 and 1·1, so y[1] = 3.
+          At n = 2 the only overlap is 2·1, so y[2] = 2.
+
+          [1, 2] convolved with [1, 1] is [1, 3, 2]. The output is longer than
+          the input. The practice asks how long, for a general N and M. The
+          cell below uses a different pair, so you can see the smear before
+          you write the function.
       - kind: code
         content: |
           import numpy as np
-          np.convolve([1, 2, 3, 4], [1, 1, 1])
-  - title: The moral of the story
-    snippets:
-      - kind: markdown
-        content: |
-          Every room you have ever clapped in was handing you its impulse
-          response. Once you can read h, a filter, a phone line, and a
-          cathedral are the same homework problem: convolve and find out.
+          print(np.convolve([1, 2, 3, 4], [1, 1, 1]))
     practice:
       - name: conv_length
         signature: "def conv_length(n, m):"
@@ -2113,10 +2089,9 @@ quizzes:
 
 Each `solution` ran against its own cases in the course venv — the key is
 proven correct *before* any learner sees the lesson
-([adr/015](../docs/adr/015-reference-solution-verify.md)). Note the
-guide-don't-give discipline in the spec itself: the prose works an analogous
-example ([1, 2] ∗ [1, 1]) and asks the learner to sketch the N = 4, M = 3 case,
-but never states the length formula the practice grades.
+([adr/015](../docs/adr/015-reference-solution-verify.md)). The prose works an
+analogous pair, [1, 2] with [1, 1], and does not print the graded length. The
+practice states the contract. It does not restate the sum.
 
 #### 3. Create the lesson (renders notebook + verification-only helper)
 
@@ -2124,7 +2099,7 @@ but never states the length formula the practice grades.
 carpenter -c signals lesson create --spec <lesson-spec>.yaml
 ```
 ```json
-{"status":"ok","message":"lesson created: convolution-basics","data":{"id":"convolution-basics","slug":"convolution-basics","path":"<root>/courses/signals/lessons/01-convolution-basics","counts":{"sections":4,"practice":1,"quizzes":1,"cases":3}}}
+{"status":"ok","message":"lesson created: convolution-basics","data":{"id":"convolution-basics","slug":"convolution-basics","path":"<root>/courses/signals/lessons/01-convolution-basics","counts":{"sections":2,"practice":1,"quizzes":1,"cases":3}}}
 ```
 
 #### 4. Verify the notebook runs clean
