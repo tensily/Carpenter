@@ -1,13 +1,26 @@
 # Author a pedagogically complete lesson
 
 A lesson that teaches itself: every notebook carpenter renders should be
-self-contained. The first sentence says what the thing is. A term is defined
-when it is first used. One walk-through, on numbers that are not graded, comes
-before any practice or quiz. There is no opening story and no closing moral.
-This scenario authors one such lesson end-to-end: lock the answer key, create
+self-contained. Pick one voice and do not mix the two inside a lesson.
+
+**Facts** — a named object or procedure: a data structure, an algorithm, a
+LeetCode pattern, an API. The first sentence says what the thing is. A term is
+defined when it is first used. One walk-through, on numbers that are not
+graded, comes before any practice or quiz. No opening story. No metaphor
+carried from lesson to lesson.
+
+**Story** — an idea that is hard to see until a scene makes the mechanism
+visible: statistics, probability, signals, "why this operation exists." A short
+scene opens the lesson and ends in the question it answers. Then the
+definition, in plain sentences. The scene does not replace the definition, and
+it is not stretched across the course.
+
+This scenario authors one facts lesson end-to-end: lock the answer key, create
 the lesson, and verify the notebook runs clean. Running example: a convolution
 lesson in the `signals` course (assumed to exist with its venv from here on;
-`build-a-course.md` scaffolds both).
+`build-a-course.md` scaffolds both). Convolution is a defined operation, so
+the voice is facts. A mean, in a statistics course, would open with a scene
+instead — see the note after the anatomy.
 
 The fenced ` ```sh ` blocks below are the real flow; the ` ```yaml ` blocks are
 the specs and the ` ```json ` blocks are the result envelopes. (Only the `sh`
@@ -22,18 +35,29 @@ canonical order:
 
 | notebook cell | spec location | what it carries |
 |---|---|---|
-| what it is | first section, markdown snippet | plain sentences. The first sentence names the thing. Define each term in the sentence where you first use it. No story, no metaphor |
+| what it is | first section, markdown snippet | facts voice: plain sentences. The first sentence names the thing. Define each term in the sentence where you first use it |
 | one walk-through | next section | one example in real numbers that are not a graded case. A `kind: mermaid` snippet only when the shape is the point |
 | the exercise | practice on that section, quizzes at the end | the contract: input, output, edge cases. An early practice may name the idea in plain words. A later quiz does not restate the method |
+
+A story lesson inserts one cell before "what it is": a short scene that ends in the question. It may add a short close after the walk-through that ties the scene back to the definition. It still has the definition and the non-graded example. A mean might open like this, and then define the mean in the next cell:
+
+```markdown
+The cafe rings up 2, 9, and 4. Nobody ordered the average of those three
+tickets, but the owner still asks one question: if every ticket had been the
+same, what number would have brought in the same money?
+```
+
+That scene is one lesson. It is not a cafe metaphor carried into variance, the median, and the next ten lessons.
 
 Discipline:
 
 - **Self-containment** — the lesson may not assume an external lecture: every
   building block and every invoked tool (`np.convolve`, `signal.lfilter`, …)
   gets a plain-language line at point of use.
-- **Plain language** — complete sentences. Do not label sections "What it is /
-  How it works / Where it's used / Why it's a building block". Do not close
-  with a moral. Do not use jargon the learner has not been taught.
+- **One voice** — facts or story, agreed before the first lesson. Do not mix
+  them inside a lesson. Do not label sections "What it is / How it works /
+  Where it's used / Why it's a building block". Do not use jargon the learner
+  has not been taught.
 - **Guide-don't-give** — teaching prose never states a practice/quiz answer.
   Worked examples use *analogous* numbers, not the graded ones; the answer key
   lives only in the `solution:` fields, which `lesson verify` locks and the
